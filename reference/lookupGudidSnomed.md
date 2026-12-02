@@ -1,12 +1,12 @@
-# Look up SNOMED CT mappings from AccessGUDID
+# Look up SNOMED CT mappings from a local AccessGUDID database
 
-Queries the NLM AccessGUDID v3 SNOMED endpoint directly for one or more
-UDI or DI strings. Does not require a local AccessGUDID database.
+Queries SNOMED CT mappings completely offline for one or more UDI or DI
+strings using a local AccessGUDID DuckDB database.
 
 ## Usage
 
 ``` r
-lookupGudidSnomed(ids, apiKey = Sys.getenv("UMLS_API_KEY"))
+lookupGudidSnomed(ids, gudid)
 ```
 
 ## Arguments
@@ -15,10 +15,10 @@ lookupGudidSnomed(ids, apiKey = Sys.getenv("UMLS_API_KEY"))
 
   A character vector of UDI or Device Identifier (DI) strings.
 
-- apiKey:
+- gudid:
 
-  UMLS API key required by the NLM SNOMED endpoint. Defaults to
-  `UMLS_API_KEY`.
+  A `"gudid_ref"` object created by
+  [`gudidFromCon()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/gudidFromCon.md).
 
 ## Value
 
@@ -33,6 +33,6 @@ row with `NA` SNOMED fields.
 
 ``` r
 if (FALSE) { # \dontrun{
-lookupGudidSnomed(c("(01)00884521062852", "00884521062852"))
+lookupGudidSnomed(c("(01)00884521062852", "00884521062852"), gudid = gudid)
 } # }
 ```

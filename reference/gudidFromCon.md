@@ -1,9 +1,9 @@
-# Create single reference to tables in an AccessGUDID databse
+# Create single reference to tables in an AccessGUDID database
 
 Validates a DBI database connection and returns a named list of lazy
 [`dplyr::tbl()`](https://dplyr.tidyverse.org/reference/tbl.html)
-references for all nine standard AccessGUDID tables, wrapped in the
-`"gudid_ref"` S3 class.
+references for all eleven AccessGUDID, SNOMED CT mapping, and FDA device
+classification tables, wrapped in the `"gudid_ref"` S3 class.
 
 ## Usage
 
@@ -22,9 +22,10 @@ gudidFromCon(con)
 ## Value
 
 An object of class `"gudid_ref"` (inheriting from `"list"`), containing
-nine named `tbl_sql` references: `contacts`, `device`, `deviceSizes`,
-`environmentalConditions`, `gmdnTerms`, `identifiers`,
-`premarketSubmissions`, `productCodes`, and `sterilizationMethodTypes`.
+eleven named `tbl_sql` references: `contacts`, `device`,
+`device_classification`, `device_sizes`, `environmental_conditions`,
+`gmdn_terms`, `identifiers`, `premarket_submissions`, `product_codes`,
+`snomed_mappings`, and `sterilization_method_types`.
 
 ## Examples
 
@@ -37,5 +38,7 @@ db <- DBI::dbConnect(
 )
 gudid <- gudidFromCon(db)
 gudid$device
+gudid$snomed_mappings
+gudid$device_classification
 } # }
 ```

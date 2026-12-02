@@ -1,7 +1,8 @@
 # Look up device metadata from a local AccessGUDID database
 
-Queries a local AccessGUDID DuckDB database completely offline for one
-or more UDI or DI strings.
+Queries a local AccessGUDID database adding device details. If a device
+is associated with multiple FDA device classes, the highest is given
+(`"3"` \> `"2"` \> `"1"`).
 
 ## Usage
 
@@ -25,10 +26,8 @@ lookupGudidDevice(ids, gudid)
 A
 [`tibble::tibble()`](https://tibble.tidyverse.org/reference/tibble.html)
 with **one row per element in `ids`**, preserving input order and
-duplicates, containing: `query_id`, `detected_type`, `status`,
-`primary_di`, `brand_name`, `manufacturer_name`, `version_model`,
-`catalog_number`, `device_description`, and `product_codes`
-(list-column).
+duplicates, containing: `ids`, `brand_name`, `manufacturer_name`,
+`device_description`, `version_model`, and `is_implantable`.
 
 ## Examples
 

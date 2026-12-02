@@ -27,8 +27,8 @@ A
 [`tibble::tibble()`](https://tibble.tidyverse.org/reference/tibble.html)
 with **potentially multiple rows per element in `ids`**, preserving
 input order and duplicates, containing: `udi`, `gmdn_code`, `gmdn_name`,
-`gmdn_definition`, `gmdn_status`, and `implantable`. Devices with no
-recorded GMDN terms return a single row with `NA` GMDN fields.
+and `gmdn_definition`. Devices with no recorded GMDN terms return a
+single row with `NA` GMDN fields.
 
 ## Examples
 

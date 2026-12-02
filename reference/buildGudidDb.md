@@ -1,7 +1,9 @@
 # Create a DuckDB database from AccessGUDID text files
 
-Reads all `.txt` files from a AccessGUDID release and writes each file
-as a table into a DuckDB database.
+Reads all `.txt` files from an AccessGUDID release directory (including
+`snomedMappings.txt` and `deviceClassification.txt` created by
+[`downloadGudid()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/downloadGudid.md))
+and writes each file as a table into a DuckDB database.
 
 ## Usage
 
