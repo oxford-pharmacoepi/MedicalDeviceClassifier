@@ -32,6 +32,10 @@ Imports:
     ragnar, 
     tibble,
     tidyr,
-    tictoc
+    tictoc,
+    DBI,
+    curl, 
+    duckdb,
+    xml2
 VignetteBuilder: knitr
 URL: https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/

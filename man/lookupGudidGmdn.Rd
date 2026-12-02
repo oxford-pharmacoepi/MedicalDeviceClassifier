@@ -14,9 +14,8 @@ lookupGudidGmdn(ids, gudid)
 \value{
 A \code{\link[tibble:tibble]{tibble::tibble()}} with \strong{potentially multiple rows per element in
 \code{ids}}, preserving input order and duplicates, containing: \code{udi},
-\code{gmdn_code}, \code{gmdn_name}, \code{gmdn_definition}, \code{gmdn_status}, and
-\code{implantable}. Devices with no recorded GMDN terms return a single row
-with \code{NA} GMDN fields.
+\code{gmdn_code}, \code{gmdn_name}, and \code{gmdn_definition}. Devices with no recorded
+GMDN terms return a single row with \code{NA} GMDN fields.
 }
 \description{
 Queries Global Medical Device Nomenclature (GMDN) terms for one or more UDI

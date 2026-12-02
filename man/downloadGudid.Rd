@@ -2,9 +2,14 @@
 % Please edit documentation in R/gudidDb.R
 \name{downloadGudid}
 \alias{downloadGudid}
-\title{Download the latest AccessGUDID release}
+\title{Download the latest AccessGUDID release, SNOMED CT mappings, and FDA device classifications}
 \usage{
-downloadGudid(destDir, url = NULL, overwrite = FALSE)
+downloadGudid(
+  destDir,
+  url = NULL,
+  apiKey = Sys.getenv("UMLS_API_KEY"),
+  overwrite = FALSE
+)
 }
 \arguments{
 \item{destDir}{A single string specifying the directory where the \code{.zip}
@@ -15,6 +20,10 @@ not exist.}
 delimited \code{.zip} archive. If \code{NULL} (default), automatically resolves the
 latest full release from the AccessGUDID delimited downloads page.}
 
+\item{apiKey}{A single non-empty string containing your UMLS Terminology
+Services (UTS) API key to download UDI-to-SNOMED CT mappings. Defaults to
+\code{Sys.getenv("UMLS_API_KEY")}. Aborts if missing or empty.}
+
 \item{overwrite}{A single logical value. If \code{FALSE} (default), aborts if
 the target \code{.zip} file or extraction directory already exists. If \code{TRUE},
 replaces existing files.}
@@ -24,11 +33,15 @@ Invisibly returns the path to the extracted directory containing
 the \code{.txt} files.
 }
 \description{
-Downloads the latest full AccessGUDID \code{.zip} release from the and extracts
-its \code{.txt} files into a folder ready for \code{\link[=buildGudidDb]{buildGudidDb()}}.
+Downloads the latest full AccessGUDID \code{.zip} release from NLM, extracts
+its \code{.txt} files into a folder ready for \code{\link[=buildGudidDb]{buildGudidDb()}}, and downloads
+both UDI-to-SNOMED CT mappings (\code{snomedMappings.txt}) and FDA CDRH device
+classifications (\code{deviceClassification.txt}).
 }
 \examples{
 \dontrun{
+Sys.setenv(UMLS_API_KEY = "your-umls-api-key")
+
 # Download, extract, and build a DuckDB database in one pipeline
 downloadGudid(destDir = here::here("data")) |>
   buildGudidDb(dbPath = here::here("gudid.duckdb"))

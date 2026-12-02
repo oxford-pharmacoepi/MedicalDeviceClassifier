@@ -25,8 +25,9 @@ when finished). If \code{dbPath} is provided, returns \code{dbPath} invisibly af
 writing and closing the database on disk.
 }
 \description{
-Reads all \code{.txt} files from a AccessGUDID release and writes each file as a
-table into a DuckDB database.
+Reads all \code{.txt} files from an AccessGUDID release directory (including
+\code{snomedMappings.txt} and \code{deviceClassification.txt} created by
+\code{\link[=downloadGudid]{downloadGudid()}}) and writes each file as a table into a DuckDB database.
 }
 \examples{
 \dontrun{

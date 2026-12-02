@@ -13,14 +13,14 @@ lookupGudidDevice(ids, gudid)
 }
 \value{
 A \code{\link[tibble:tibble]{tibble::tibble()}} with \strong{one row per element in \code{ids}},
-preserving input order and duplicates, containing: \code{query_id},
-\code{detected_type}, \code{status}, \code{primary_di}, \code{brand_name}, \code{manufacturer_name},
-\code{version_model}, \code{catalog_number}, \code{device_description}, and
-\code{product_codes} (list-column).
+preserving input order and duplicates, containing: \code{ids}, \code{brand_name},
+\code{manufacturer_name}, \code{device_description}, \code{version_model}, and
+\code{is_implantable}.
 }
 \description{
-Queries a local AccessGUDID DuckDB database completely offline for one or
-more UDI or DI strings.
+Queries a local AccessGUDID database adding device details. If a device is
+associated with multiple FDA device classes, the highest is given
+(\code{"3"} > \code{"2"} > \code{"1"}).
 }
 \examples{
 \dontrun{

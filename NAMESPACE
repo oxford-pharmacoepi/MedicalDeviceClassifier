@@ -7,7 +7,6 @@ export(downloadGudid)
 export(evaluateDeviceClassifier)
 export(evaluateDeviceConceptMapper)
 export(gudidFromCon)
-export(lookupFdaClass)
 export(lookupGudidDevice)
 export(lookupGudidGmdn)
 export(lookupGudidSnomed)
@@ -28,10 +27,12 @@ importFrom(cli,
 )
 importFrom(curl,curl_download)
 importFrom(dplyr,
+  all_of,
   case_when,
   collect,
   distinct,
   filter,
+  group_by,
   if_else,
   left_join,
   mutate,
@@ -40,31 +41,24 @@ importFrom(dplyr,
   tbl
 )
 importFrom(duckdb,duckdb)
-importFrom(httr2,
-  req_error,
-  req_perform,
-  req_throttle,
-  req_url_query,
-  request,
-  resp_body_json,
-  resp_status
-)
 importFrom(purrr,
-  list_rbind,
   map,
-  map_chr,
-  pmap,
   walk
 )
 importFrom(rlang,
-  "%||%",
   .data,
   set_names
 )
 importFrom(stats,na.omit)
 importFrom(tibble,tibble)
 importFrom(tools,file_path_sans_ext)
-importFrom(utils,unzip)
+importFrom(utils,
+  URLencode,
+  read.csv,
+  read.delim,
+  unzip,
+  write.table
+)
 importFrom(xml2,
   read_html,
   url_absolute,

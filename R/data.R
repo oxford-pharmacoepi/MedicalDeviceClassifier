@@ -22,3 +22,9 @@
 #' @source Curated synthetic examples based on EU/UK MDR, IVDR, and NHS dm+d
 #'   product naming conventions.
 "device_test_set"
+
+#' Example mappings of medical devices to SNOMED concepts
+#'
+#' @format A tibble
+#' @source Curated synthetic examples.
+"mapping_test_set"

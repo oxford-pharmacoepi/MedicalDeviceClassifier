@@ -1,23 +1,22 @@
+
 #' Look up device metadata from a local AccessGUDID database
 #'
-#' Queries a local AccessGUDID DuckDB database completely offline for one or
-#' more UDI or DI strings.
+#' Queries a local AccessGUDID database adding device details. If a device is
+#' associated with multiple FDA device classes, the highest is given
+#' (`"3"` > `"2"` > `"1"`).
 #'
 #' @param ids A character vector of UDI or Device Identifier (DI) strings.
 #' @param gudid A `"gudid_ref"` object created by [gudidFromCon()].
 #'
 #' @return A [tibble::tibble()] with **one row per element in `ids`**,
-#'   preserving input order and duplicates, containing: `query_id`,
-#'   `detected_type`, `status`, `primary_di`, `brand_name`, `manufacturer_name`,
-#'   `version_model`, `catalog_number`, `device_description`, and
-#'   `product_codes` (list-column).
+#'   preserving input order and duplicates, containing: `ids`, `brand_name`,
+#'   `manufacturer_name`, `device_description`, `version_model`, and
+#'   `is_implantable`.
 #'
 #' @importFrom dplyr distinct left_join select filter collect summarise
-#'   case_when if_else
-#' @importFrom purrr map
+#'   case_when if_else mutate group_by
 #' @importFrom tibble tibble
 #' @importFrom stats na.omit
-#' @importFrom cli cli_abort
 #' @export
 #'
 #' @examples
@@ -34,58 +33,66 @@ lookupGudidDevice <- function(ids, gudid) {
 
   uniqueResults <- fetchDeviceLocal(inputTbl, gudid) |>
     dplyr::select(
-      query_id, detected_type, status, primary_di,
-      brand_name, manufacturer_name, version_model,
-      device_description, is_implantable
+      "query_id", "detected_type", "status", "primary_di",
+      "brand_name", "manufacturer_name", "version_model",
+      "device_description", "is_implantable"
     )
+
+  classes <- lookupFdaClass(inputTbl$query_id, gudid)
 
   inputTbl |>
     dplyr::left_join(uniqueResults, by = c("query_id", "detected_type")) |>
+    dplyr::left_join(classes, by = c("query_id" = "udi")) |>
     dplyr::select(
-      ids = query_id,
-      brand_name,
-      manufacturer_name,
-      device_description,
-      version_model,
-      is_implantable
+      "ids" = "query_id",
+      "brand_name",
+      "manufacturer_name",
+      "device_description",
+      "version_model",
+      "is_implantable",
+      "fda_class"
     )
 }
 
 fetchDeviceLocal <- function(inputTbl, gudid) {
+
   uniqueIds <- inputTbl |>
-    dplyr::distinct(query_id, detected_type) |>
+    dplyr::distinct(dplyr::pick("query_id", "detected_type")) |>
     dplyr::mutate(extracted_di = extractDi(query_id, detected_type))
 
   validDis <- unique(stats::na.omit(uniqueIds$extracted_di))
 
   if (length(validDis) == 0L) {
-    return(uniqueIds |>
-             dplyr::mutate(
-               status             = dplyr::if_else(detected_type == "invalid", "invalid_input", "not_found"),
-               primary_di         = NA_character_,
-               brand_name         = NA_character_,
-               manufacturer_name  = NA_character_,
-               version_model      = NA_character_,
-               catalog_number     = NA_character_,
-               device_description = NA_character_,
-               is_implantable     = NA
-             ) |>
-             dplyr::select(-extracted_di))
+    return(
+      uniqueIds |>
+        dplyr::mutate(
+          status             = dplyr::if_else(detected_type == "invalid", "invalid_input", "not_found"),
+          primary_di         = NA_character_,
+          brand_name         = NA_character_,
+          manufacturer_name  = NA_character_,
+          version_model      = NA_character_,
+          catalog_number     = NA_character_,
+          device_description = NA_character_,
+          is_implantable     = NA
+        ) |>
+        dplyr::select(-"extracted_di")
+    )
   }
 
   idMap <- gudid$identifiers |>
-    dplyr::filter(deviceId %in% !!validDis) |>
-    dplyr::select(extracted_di = deviceId, primary_di = PrimaryDI) |>
+    dplyr::filter(device_id %in% !!validDis) |>
+    dplyr::select("extracted_di" = "device_id",
+                  "primary_di") |>
     dplyr::distinct() |>
     dplyr::collect()
 
   primaryDis <- unique(stats::na.omit(idMap$primary_di))
 
-  gmdnTbl <- gudid$gmdnTerms |>
-    dplyr::filter(PrimaryDI %in% !!primaryDis) |>
-    dplyr::select(primary_di = PrimaryDI, implantable) |>
+  gmdnTbl <- gudid$gmdn_terms |>
+    dplyr::filter(primary_di %in% !!primaryDis) |>
+    dplyr::select("primary_di", "implantable") |>
     dplyr::collect() |>
-    dplyr::mutate(imp_chr = tolower(as.character(implantable))) |>
+    dplyr::mutate(imp_chr = tolower(as.character(.data$implantable))) |>
     dplyr::group_by(primary_di) |>
     dplyr::summarise(
       is_implantable = dplyr::case_when(
@@ -97,21 +104,21 @@ fetchDeviceLocal <- function(inputTbl, gudid) {
     )
 
   devTbl <- gudid$device |>
-    dplyr::filter(PrimaryDI %in% !!primaryDis) |>
+    dplyr::filter(primary_di %in% !!primaryDis) |>
     dplyr::select(
-      primary_di         = PrimaryDI,
-      brand_name         = brandName,
-      manufacturer_name  = companyName,
-      version_model      = versionModelNumber,
-      catalog_number     = catalogNumber,
-      device_description = deviceDescription
+      "primary_di",
+      "brand_name",
+      "manufacturer_name"  = "company_name",
+      "version_model"      = "version_model_number",
+      "catalog_number",
+      "device_description"
     ) |>
     dplyr::collect() |>
     dplyr::left_join(gmdnTbl, by = "primary_di")
 
   uniqueIds |>
     dplyr::left_join(idMap, by = "extracted_di", relationship = "many-to-many") |>
-    dplyr::distinct(query_id, detected_type, .keep_all = TRUE) |>
+    dplyr::distinct(dplyr::pick("query_id", "detected_type"), .keep_all = TRUE) |>
     dplyr::left_join(devTbl, by = "primary_di") |>
     dplyr::mutate(
       status = dplyr::case_when(
@@ -120,37 +127,12 @@ fetchDeviceLocal <- function(inputTbl, gudid) {
         TRUE                       ~ "ok"
       )
     ) |>
-    dplyr::select(-extracted_di)
+    dplyr::select(-"extracted_di")
 }
 
-#' Look up the highest FDA device class from openFDA
-#'
-#' Extracts Device Identifiers (DIs) from one or more UDI or DI strings and
-#' batch-queries the openFDA UDI endpoint (`device/udi.json`) to return the
-#' highest associated FDA device class (`"3"` > `"2"` > `"1"`).
-#'
-#' @param ids A character vector of UDI or Device Identifier (DI) strings.
-#' @param openfdaApiKey Optional openFDA API key. Defaults to `OPENFDA_API_KEY`.
-#'
-#' @return A [tibble::tibble()] with **one row per element in `ids`**,
-#'   preserving input order and duplicates, containing only two columns:
-#'   `udi` and `fda_class`.
-#'
-#' @importFrom dplyr distinct left_join mutate select summarise
-#' @importFrom purrr map map_chr list_rbind
-#' @importFrom tibble tibble
-#' @importFrom rlang %||%
-#' @importFrom stats na.omit
-#' @importFrom httr2 request req_url_query req_error req_perform resp_status
-#'   resp_body_json
-#' @export
-#'
-#' @examples
-#' \dontrun{
-#' lookupFdaClass(c("(01)00884521062852", "00884521062852"))
-#' }
-lookupFdaClass <- function(ids,
-                           openfdaApiKey = Sys.getenv("OPENFDA_API_KEY")) {
+lookupFdaClass <- function(ids, gudid) {
+  validateGudidRef(gudid)
+
   inputTbl <- tibble::tibble(
     udi          = as.character(ids),
     extracted_di = extractDi(ids, detectIdType(ids))
@@ -165,71 +147,62 @@ lookupFdaClass <- function(ids,
     ))
   }
 
-  classTbl <- fetchFdaClassesByDi(validDis, openfdaApiKey = openfdaApiKey)
+  classTbl <- fetchFdaClassesLocal(validDis, gudid)
 
   inputTbl |>
     dplyr::left_join(classTbl, by = "extracted_di") |>
-    dplyr::select(udi, fda_class)
+    dplyr::select("udi", "fda_class")
 }
 
+fetchFdaClassesLocal <- function(dis, gudid) {
+  empty <- tibble::tibble(
+    extracted_di = character(0),
+    fda_class    = character(0)
+  )
 
-fetchFdaClassesByDi <- function(dis,
-                                openfdaApiKey = Sys.getenv("OPENFDA_API_KEY")) {
-  chunks <- split(dis, ceiling(seq_along(dis) / 50L))
+  idMap <- gudid$identifiers |>
+    dplyr::filter(device_id %in% !!dis) |>
+    dplyr::select("extracted_di" = "device_id",
+                  "primary_di") |>
+    dplyr::distinct() |>
+    dplyr::collect()
 
-  resTbl <- purrr::map(chunks, \(batch) {
-    quoted <- paste0('"', batch, '"', collapse = " OR ")
-    query  <- paste0("identifiers.id:(", quoted, ")")
+  if (nrow(idMap) == 0L) return(empty)
 
-    req <- httr2::request("https://api.fda.gov/device/udi.json") |>
-      httr2::req_url_query(search = query, limit = 100L) |>
-      httr2::req_error(is_error = \(r) FALSE)
+  primaryDis <- unique(stats::na.omit(idMap$primary_di))
 
-    if (nzchar(openfdaApiKey)) {
-      req <- httr2::req_url_query(req, api_key = openfdaApiKey)
-    }
+  prodCodeMap <- gudid$product_codes |>
+    dplyr::filter(primary_di %in% !!primaryDis) |>
+    dplyr::select("primary_di", "product_code") |>
+    dplyr::distinct() |>
+    dplyr::collect()
 
-    resp <- httr2::req_perform(req)
-    if (httr2::resp_status(resp) != 200L) return(tibble::tibble())
+  if (nrow(prodCodeMap) == 0L) return(empty)
 
-    results <- httr2::resp_body_json(resp)$results %||% list()
+  prodCodes <- unique(stats::na.omit(prodCodeMap$product_code))
 
-    purrr::map(results, \(rec) {
-      recIds <- purrr::map_chr(
-        rec$identifiers %||% list(),
-        \(x) as.character(x$id %||% NA_character_)
-      )
-      matchedDis <- intersect(unique(stats::na.omit(recIds)), batch)
-      if (length(matchedDis) == 0L) return(tibble::tibble())
+  pcCol  <- pickCol(gudid$device_classification, c("product_code", "productcode"))
+  clsCol <- pickCol(gudid$device_classification, c("device_class", "deviceclass"))
 
-      classes <- purrr::map_chr(
-        rec$product_codes %||% list(),
-        \(pc) as.character(pc$openfda$device_class %||% NA_character_)
-      )
+  classMap <- gudid$device_classification |>
+    dplyr::select(
+      product_code = dplyr::all_of(pcCol),
+      device_class = dplyr::all_of(clsCol)
+    ) |>
+    dplyr::filter(product_code %in% !!prodCodes) |>
+    dplyr::distinct() |>
+    dplyr::collect()
 
-      tibble::tibble(
-        extracted_di = matchedDis,
-        fda_class    = highestFdaClass(classes)
-      )
-    }) |>
-      purrr::list_rbind()
-  }) |>
-    purrr::list_rbind()
+  if (nrow(classMap) == 0L) return(empty)
 
-  if (nrow(resTbl) == 0L) {
-    return(tibble::tibble(
-      extracted_di = character(0),
-      fda_class    = character(0)
-    ))
-  }
-
-  resTbl |>
+  idMap |>
+    dplyr::left_join(prodCodeMap, by = "primary_di", relationship = "many-to-many") |>
+    dplyr::left_join(classMap, by = "product_code", relationship = "many-to-many") |>
     dplyr::summarise(
-      fda_class = highestFdaClass(fda_class),
+      fda_class = highestFdaClass(device_class),
       .by = extracted_di
     )
 }
-
 
 highestFdaClass <- function(classes) {
   cls <- unique(stats::na.omit(trimws(as.character(classes))))
@@ -244,67 +217,37 @@ highestFdaClass <- function(classes) {
   cls[[1L]]
 }
 
-#' Look up SNOMED CT mappings from AccessGUDID
+#' Look up SNOMED CT mappings from a local AccessGUDID database
 #'
-#' Queries the NLM AccessGUDID v3 SNOMED endpoint directly for one or more UDI
-#' or DI strings. Does not require a local AccessGUDID database.
+#' Queries SNOMED CT mappings completely offline for one or more UDI or DI
+#' strings using a local AccessGUDID DuckDB database.
 #'
 #' @param ids A character vector of UDI or Device Identifier (DI) strings.
-#' @param apiKey UMLS API key required by the NLM SNOMED endpoint. Defaults to
-#'   `UMLS_API_KEY`.
+#' @param gudid A `"gudid_ref"` object created by [gudidFromCon()].
 #'
 #' @return A [tibble::tibble()] with **potentially multiple rows per element in
 #'   `ids`**, preserving input order and duplicates, containing: `udi`,
 #'   `snomed_id`, and `snomed_name`. Inputs with no mapping or invalid format
 #'   return a single row with `NA` SNOMED fields.
 #'
-#' @importFrom dplyr distinct left_join select
-#' @importFrom purrr map pmap list_rbind
+#' @importFrom dplyr distinct left_join select mutate filter collect all_of
 #' @importFrom tibble tibble
-#' @importFrom rlang %||%
-#' @importFrom cli cli_abort
-#' @importFrom httr2 request req_url_query req_throttle req_error req_perform
-#'   resp_status resp_body_json
+#' @importFrom stats na.omit
 #' @export
 #'
 #' @examples
 #' \dontrun{
-#' lookupGudidSnomed(c("(01)00884521062852", "00884521062852"))
+#' lookupGudidSnomed(c("(01)00884521062852", "00884521062852"), gudid = gudid)
 #' }
-lookupGudidSnomed <- function(ids, apiKey = Sys.getenv("UMLS_API_KEY")) {
-  if (!is.character(apiKey) || length(apiKey) != 1L || is.na(apiKey) || !nzchar(apiKey)) {
-    cli::cli_abort(c(
-      "A valid UMLS API key is required for SNOMED lookups.",
-      "i" = "Set {.envvar UMLS_API_KEY} or pass {.arg apiKey} explicitly."
-    ))
-  }
+lookupGudidSnomed <- function(ids, gudid) {
+  validateGudidRef(gudid)
 
   inputTbl <- tibble::tibble(
     udi           = as.character(ids),
     detected_type = detectIdType(ids)
   )
 
-  uniqueIds <- dplyr::distinct(inputTbl, udi, detected_type)
-
-  pb <- cli::cli_progress_bar(
-    name  = "Looking up SNOMED mappings",
-    total = nrow(uniqueIds)
-  )
-
-  uniqueResults <- purrr::pmap(uniqueIds, \(udi, detected_type) {
-    snomed <- fetchSingleSnomed(udi, detected_type, apiKey)
-    cli::cli_progress_update(id = pb)
-
-    tibble::tibble(
-      udi           = udi,
-      detected_type = detected_type,
-      snomed_id     = snomed$snomed_id,
-      snomed_name   = snomed$snomed_name
-    )
-  }) |>
-    purrr::list_rbind()
-
-  cli::cli_progress_done(id = pb)
+  uniqueResults <- fetchSnomedLocal(inputTbl, gudid)
 
   inputTbl |>
     dplyr::left_join(
@@ -312,40 +255,106 @@ lookupGudidSnomed <- function(ids, apiKey = Sys.getenv("UMLS_API_KEY")) {
       by = c("udi", "detected_type"),
       relationship = "many-to-many"
     ) |>
-    dplyr::select(udi, snomed_id, snomed_name)
+    dplyr::select("udi", "snomed_id", "snomed_name")
 }
-fetchSingleSnomed <- function(id, type, apiKey) {
-  empty <- tibble::tibble(
-    snomed_id   = NA_character_,
-    snomed_name = NA_character_
-  )
 
-  if (type == "invalid") return(empty)
+pickCol <- function(tbl, candidates) {
+  col <- findCol(tbl, candidates)
+  if (is.null(col)) {
+    available <- colnames(tbl)
+    cli::cli_abort(c(
+      "Expected one of these columns: {.field {candidates}}.",
+      "i" = "Available columns: {.field {available}}."
+    ))
+  }
+  col
+}
 
-  req <- httr2::request("https://accessgudid.nlm.nih.gov/api/v3/devices/snomed.json") |>
-    httr2::req_url_query(apiKey = apiKey) |>
-    httr2::req_throttle(rate = 10 / 1) |>
-    httr2::req_error(is_error = \(resp) FALSE)
+fetchSnomedLocal <- function(inputTbl, gudid) {
+  uniqueIds <- inputTbl |>
+    dplyr::distinct(dplyr::pick("udi", "detected_type")) |>
+    dplyr::mutate(extracted_di = extractDi(udi, detected_type))
 
-  req <- if (type == "udi") {
-    httr2::req_url_query(req, udi = id)
-  } else {
-    httr2::req_url_query(req, di = id)
+  validDis <- unique(stats::na.omit(uniqueIds$extracted_di))
+
+  if (length(validDis) == 0L) {
+    return(
+      uniqueIds |>
+        dplyr::mutate(
+          snomed_id   = NA_character_,
+          snomed_name = NA_character_
+        ) |>
+        dplyr::select(-extracted_di)
+    )
   }
 
-  resp <- httr2::req_perform(req)
-  if (httr2::resp_status(resp) != 200L) return(empty)
+  idMap <- gudid$identifiers |>
+    dplyr::filter(device_id %in% !!validDis) |>
+    dplyr::select("extracted_di" = "device_id",
+                  "primary_di") |>
+    dplyr::distinct() |>
+    dplyr::collect()
 
-  concepts <- httr2::resp_body_json(resp)$concepts
-  if (length(concepts) == 0L) return(empty)
+  primaryDis <- unique(stats::na.omit(idMap$primary_di))
 
-  purrr::map(concepts, \(x) {
-    tibble::tibble(
-      snomed_id   = as.character(x$snomedIdentifier %||% NA_character_),
-      snomed_name = as.character(x$snomedCTName %||% NA_character_)
-    )
+  snomedRaw <- gudid$snomed_mappings |>
+    dplyr::filter(primary_di %in% !!primaryDis) |>
+    dplyr::select("primary_di", "snomed") |>
+    dplyr::distinct() |>
+    dplyr::collect()
+
+  snomedTbl <- parseSnomedMappings(snomedRaw)
+
+  uniqueIds |>
+    dplyr::left_join(idMap, by = "extracted_di", relationship = "many-to-many") |>
+    dplyr::left_join(snomedTbl, by = "primary_di", relationship = "many-to-many") |>
+    dplyr::select("udi", "detected_type", "snomed_id", "snomed_name")
+}
+
+parseSnomedMappings <- function(snomedRaw) {
+  if (nrow(snomedRaw) == 0L) {
+    return(tibble::tibble(
+      primary_di  = character(0),
+      snomed_id   = character(0),
+      snomed_name = character(0)
+    ))
+  }
+
+  purrr::pmap(snomedRaw, \(primary_di, snomed) {
+    val <- trimws(as.character(snomed))
+    if (is.na(val) || !nzchar(val)) {
+      return(tibble::tibble(
+        primary_di  = primary_di,
+        snomed_id   = NA_character_,
+        snomed_name = NA_character_
+      ))
+    }
+
+    entries <- trimws(unlist(strsplit(val, "\\s*[;\\r\\n]+\\s*", perl = TRUE)))
+    entries <- entries[nzchar(entries)]
+
+    purrr::map(entries, \(entry) {
+      hasId <- grepl("^\\d+", entry, perl = TRUE)
+      id <- if (hasId) sub("^(\\d+).*$", "\\1", entry, perl = TRUE) else NA_character_
+      rest <- if (hasId) sub("^\\d+\\s*[:^~-]*\\s*", "", entry, perl = TRUE) else entry
+      rest <- trimws(rest)
+
+      tibble::tibble(
+        primary_di  = primary_di,
+        snomed_id   = id,
+        snomed_name = if (nzchar(rest)) rest else NA_character_
+      )
+    }) |>
+      purrr::list_rbind()
   }) |>
-    purrr::list_rbind()
+    purrr::list_rbind() |>
+    dplyr::distinct()
+}
+
+findCol <- function(tbl, candidates) {
+  matched <- intersect(candidates, colnames(tbl))
+  if (length(matched) == 0L) return(NULL)
+  matched[[1L]]
 }
 
 #' Look up GMDN terms from a local AccessGUDID database
@@ -358,12 +367,12 @@ fetchSingleSnomed <- function(id, type, apiKey) {
 #'
 #' @return A [tibble::tibble()] with **potentially multiple rows per element in
 #'   `ids`**, preserving input order and duplicates, containing: `udi`,
-#'   `gmdn_code`, `gmdn_name`, `gmdn_definition`, `gmdn_status`, and
-#'   `implantable`. Devices with no recorded GMDN terms return a single row
-#'   with `NA` GMDN fields.
+#'   `gmdn_code`, `gmdn_name`, and `gmdn_definition`. Devices with no recorded
+#'   GMDN terms return a single row with `NA` GMDN fields.
 #'
-#' @importFrom dplyr left_join select
+#' @importFrom dplyr distinct left_join select mutate filter collect
 #' @importFrom tibble tibble
+#' @importFrom stats na.omit
 #' @export
 #'
 #' @examples
@@ -387,47 +396,48 @@ lookupGudidGmdn <- function(ids, gudid) {
       relationship = "many-to-many"
     ) |>
     dplyr::select(
-      udi, gmdn_code, gmdn_name, gmdn_definition
+      "udi", "gmdn_code", "gmdn_name", "gmdn_definition"
     )
 }
 
-#' @noRd
 fetchGmdnLocal <- function(inputTbl, gudid) {
   uniqueIds <- inputTbl |>
-    dplyr::distinct(udi, detected_type) |>
+    dplyr::distinct(dplyr::pick("udi", "detected_type")) |>
     dplyr::mutate(extracted_di = extractDi(udi, detected_type))
 
   validDis <- unique(stats::na.omit(uniqueIds$extracted_di))
 
   if (length(validDis) == 0L) {
-    return(uniqueIds |>
-             dplyr::mutate(
-               gmdn_code       = NA_character_,
-               gmdn_name       = NA_character_,
-               gmdn_definition = NA_character_,
-               gmdn_status     = NA_character_,
-               implantable     = NA_character_
-             ) |>
-             dplyr::select(-extracted_di))
+    return(
+      uniqueIds |>
+        dplyr::mutate(
+          gmdn_code       = NA_character_,
+          gmdn_name       = NA_character_,
+          gmdn_definition = NA_character_,
+          gmdn_status     = NA_character_,
+          implantable     = NA_character_
+        ) |>
+        dplyr::select(-"extracted_di")
+    )
   }
 
   idMap <- gudid$identifiers |>
-    dplyr::filter(deviceId %in% !!validDis) |>
-    dplyr::select(extracted_di = deviceId, primary_di = PrimaryDI) |>
+    dplyr::filter(device_id %in% !!validDis) |>
+    dplyr::select("extracted_di" = "device_id", "primary_di") |>
     dplyr::distinct() |>
     dplyr::collect()
 
   primaryDis <- unique(stats::na.omit(idMap$primary_di))
 
-  gmdnTbl <- gudid$gmdnTerms |>
-    dplyr::filter(PrimaryDI %in% !!primaryDis) |>
+  gmdnTbl <- gudid$gmdn_terms |>
+    dplyr::filter(primary_di %in% !!primaryDis) |>
     dplyr::select(
-      primary_di      = PrimaryDI,
-      gmdn_code       = gmdnCode,
-      gmdn_name       = gmdnPTName,
-      gmdn_definition = gmdnPTDefinition,
-      gmdn_status     = gmdnCodeStatus,
-      implantable     = implantable
+      "primary_di",
+      "gmdn_code",
+      "gmdn_name"       = "gmdn_pt_name",
+      "gmdn_definition" = "gmdn_pt_definition",
+      "gmdn_status"     = "gmdn_code_status",
+      "implantable"
     ) |>
     dplyr::collect()
 
@@ -435,16 +445,11 @@ fetchGmdnLocal <- function(inputTbl, gudid) {
     dplyr::left_join(idMap, by = "extracted_di", relationship = "many-to-many") |>
     dplyr::left_join(gmdnTbl, by = "primary_di", relationship = "many-to-many") |>
     dplyr::select(
-      udi, detected_type,
-      gmdn_code, gmdn_name, gmdn_definition, gmdn_status, implantable
+      "udi", "detected_type",
+      "gmdn_code", "gmdn_name", "gmdn_definition", "gmdn_status", "implantable"
     )
 }
 
-
-
-# ---- Internal Helpers --------------------------------------------------------
-
-#' @noRd
 validateGudidRef <- function(gudid) {
   if (!inherits(gudid, "gudid_ref")) {
     cli::cli_abort(c(
@@ -454,7 +459,6 @@ validateGudidRef <- function(gudid) {
   }
 }
 
-#' @noRd
 detectIdType <- function(id) {
   x <- trimws(as.character(id))
 
@@ -466,7 +470,6 @@ detectIdType <- function(id) {
   )
 }
 
-#' @noRd
 extractDi <- function(id, type) {
   x <- trimws(as.character(id))
 
@@ -479,5 +482,3 @@ extractDi <- function(id, type) {
     TRUE                                         ~ NA_character_
   )
 }
-
-

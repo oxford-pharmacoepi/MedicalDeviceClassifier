@@ -2,15 +2,14 @@
 % Please edit documentation in R/gudidLookup.R
 \name{lookupGudidSnomed}
 \alias{lookupGudidSnomed}
-\title{Look up SNOMED CT mappings from AccessGUDID}
+\title{Look up SNOMED CT mappings from a local AccessGUDID database}
 \usage{
-lookupGudidSnomed(ids, apiKey = Sys.getenv("UMLS_API_KEY"))
+lookupGudidSnomed(ids, gudid)
 }
 \arguments{
 \item{ids}{A character vector of UDI or Device Identifier (DI) strings.}
 
-\item{apiKey}{UMLS API key required by the NLM SNOMED endpoint. Defaults to
-\code{UMLS_API_KEY}.}
+\item{gudid}{A \code{"gudid_ref"} object created by \code{\link[=gudidFromCon]{gudidFromCon()}}.}
 }
 \value{
 A \code{\link[tibble:tibble]{tibble::tibble()}} with \strong{potentially multiple rows per element in
@@ -19,11 +18,11 @@ A \code{\link[tibble:tibble]{tibble::tibble()}} with \strong{potentially multipl
 return a single row with \code{NA} SNOMED fields.
 }
 \description{
-Queries the NLM AccessGUDID v3 SNOMED endpoint directly for one or more UDI
-or DI strings. Does not require a local AccessGUDID database.
+Queries SNOMED CT mappings completely offline for one or more UDI or DI
+strings using a local AccessGUDID DuckDB database.
 }
 \examples{
 \dontrun{
-lookupGudidSnomed(c("(01)00884521062852", "00884521062852"))
+lookupGudidSnomed(c("(01)00884521062852", "00884521062852"), gudid = gudid)
 }
 }

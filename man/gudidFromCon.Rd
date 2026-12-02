@@ -2,7 +2,7 @@
 % Please edit documentation in R/gudidDb.R
 \name{gudidFromCon}
 \alias{gudidFromCon}
-\title{Create single reference to tables in an AccessGUDID databse}
+\title{Create single reference to tables in an AccessGUDID database}
 \usage{
 gudidFromCon(con)
 }
@@ -12,14 +12,15 @@ database (such as one created by \code{\link[=buildGudidDb]{buildGudidDb()}}).}
 }
 \value{
 An object of class \code{"gudid_ref"} (inheriting from \code{"list"}),
-containing nine named \code{tbl_sql} references: \code{contacts}, \code{device},
-\code{deviceSizes}, \code{environmentalConditions}, \code{gmdnTerms}, \code{identifiers},
-\code{premarketSubmissions}, \code{productCodes}, and \code{sterilizationMethodTypes}.
+containing eleven named \code{tbl_sql} references: \code{contacts}, \code{device},
+\code{device_classification}, \code{device_sizes}, \code{environmental_conditions},
+\code{gmdn_terms}, \code{identifiers}, \code{premarket_submissions}, \code{product_codes},
+\code{snomed_mappings}, and \code{sterilization_method_types}.
 }
 \description{
 Validates a DBI database connection and returns a named list of lazy
-\code{\link[dplyr:tbl]{dplyr::tbl()}} references for all nine standard AccessGUDID tables,
-wrapped in the \code{"gudid_ref"} S3 class.
+\code{\link[dplyr:tbl]{dplyr::tbl()}} references for all eleven AccessGUDID, SNOMED CT mapping, and
+FDA device classification tables, wrapped in the \code{"gudid_ref"} S3 class.
 }
 \examples{
 \dontrun{
@@ -30,5 +31,7 @@ db <- DBI::dbConnect(
 )
 gudid <- gudidFromCon(db)
 gudid$device
+gudid$snomed_mappings
+gudid$device_classification
 }
 }
