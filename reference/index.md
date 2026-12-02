@@ -10,5 +10,7 @@
   : Example medical devices and non-device clinical products
 - [`evaluateDeviceClassifier()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/evaluateDeviceClassifier.md)
   : Evaluate an LLM on the medical device classification benchmark
+- [`evaluateDeviceConceptMapper()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/evaluateDeviceConceptMapper.md)
+  : Evaluate concept mapping on a labelled medical device benchmark
 - [`mapDeviceConcepts()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/mapDeviceConcepts.md)
   : Map free-text medical device names to standard OMOP concept IDs
