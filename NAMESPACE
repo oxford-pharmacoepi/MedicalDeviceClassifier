@@ -3,5 +3,6 @@
 export(buildDeviceConceptStore)
 export(classifyMedicalDevices)
 export(evaluateDeviceClassifier)
+export(evaluateDeviceConceptMapper)
 export(mapDeviceConcepts)
 importFrom(rlang,.data)

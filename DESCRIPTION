@@ -31,6 +31,7 @@ Imports:
     omopgenerics,
     ragnar, 
     tibble,
-    tidyr
+    tidyr,
+    tictoc
 VignetteBuilder: knitr
 URL: https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/
