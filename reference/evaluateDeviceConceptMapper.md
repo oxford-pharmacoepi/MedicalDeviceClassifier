@@ -7,10 +7,12 @@ values.
 
 Runs
 [`mapDeviceConcepts()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/mapDeviceConcepts.md)
-once and produces a vitals `Task` with exact-match accuracy (`"C"` =
-Correct, `"I"` = Incorrect) comparing predicted `concept_id` values
-against the benchmark `concept_id` (renamed to `expected_concept_id` in
-the returned results).
+once and produces a vitals `Task` with accuracy (`"C"` = Correct, `"I"`
+= Incorrect) comparing predicted `concept_id` values against the
+benchmark `concept_id` (renamed to `expected_concept_id` in the returned
+results). When `cdm` is provided, predictions with a different
+`concept_id` that share the exact same `concept_name` (case- and
+whitespace-insensitive) are also counted as correct.
 
 Works with both LLM-assisted runs (`chat` supplied) and retrieval-only
 runs (`chat = NULL`). When `cdm` is provided, it is passed to
@@ -60,8 +62,9 @@ evaluateDeviceConceptMapper(
   Optional OMOP CDM reference (containing `concept` and
   `concept_ancestor` tables) passed to
   [`mapDeviceConcepts()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/mapDeviceConcepts.md)
-  and used to annotate concept names and hierarchical match types in the
-  evaluation output. Defaults to `NULL`.
+  and used to annotate concept names, treat identical `concept_name`s as
+  exact matches, and compute hierarchical match types in the evaluation
+  output. Defaults to `NULL`.
 
 - includeManufacturer:
 
@@ -110,13 +113,13 @@ A list (invisibly) with three elements:
 
 - `summary`: A `tibble` with `subset`, `n_evaluated`, `n_correct`,
   `n_unmapped` (predicted `0L`), `n_wrong_mapping` (predicted a non-zero
-  `concept_id` that did not match `expected_concept_id`), and `accuracy`
-  (exact-match percentage). When `cdm` is supplied, also includes
-  `n_ancestor`, `n_descendant`, `n_sibling`, `n_unrelated`, and
-  `hierarchical_accuracy` (exact + ancestor + descendant percentage).
-  Includes `"overall"` and, when present, `"expected_mapped"`
-  (`expected_concept_id != 0L`) and `"expected_unmapped"`
-  (`expected_concept_id == 0L`).
+  `concept_id` that did not match `expected_concept_id` or its
+  `concept_name`), and `accuracy` (exact-match percentage). When `cdm`
+  is supplied, also includes `n_ancestor`, `n_descendant`, `n_sibling`,
+  `n_unrelated`, and `hierarchical_accuracy` (exact + ancestor +
+  descendant percentage). Includes `"overall"` and, when present,
+  `"expected_mapped"` (`expected_concept_id != 0L`) and
+  `"expected_unmapped"` (`expected_concept_id == 0L`).
 
 - `task`: An evaluated vitals `Task` object. Use `res$task$view()` to
   inspect individual predictions or

@@ -9,10 +9,13 @@ When chat is NULL, they are mapped to 0L.
 When an ellmer Chat object is supplied and expandQueries is
 TRUE, the LLM first translates brand names or abbreviations into a
 generic clinical device description (flagging non-devices directly as
-0L), retrieves additional candidates using that description, optionally
-appends up to maxDescendants standard OMOP descendant concepts from
-cdm, and then selects the single best concept_id (or 0L) from the
-combined candidate list.
+0L), retrieves candidates using vector similarity search (plus top
+BM25 lexical hits) on that description—replacing noisy Pass 1 raw-term
+candidates—and selects the best branch concept_id (or 0L) in Hop 1.
+When cdm is also supplied and Hop 1 selects a non-zero concept that
+has standard OMOP Device descendants (1-2 hierarchy levels below), a
+coarse-to-fine Hop 2 zoom call lets the LLM either keep the Hop 1
+parent or refine to the single most accurate descendant.
 
 
 "><meta property="og:description" content="Queries a ragnar vector store of standard OMOP Device concepts to map
@@ -25,10 +28,13 @@ When chat is NULL, they are mapped to 0L.
 When an ellmer Chat object is supplied and expandQueries is
 TRUE, the LLM first translates brand names or abbreviations into a
 generic clinical device description (flagging non-devices directly as
-0L), retrieves additional candidates using that description, optionally
-appends up to maxDescendants standard OMOP descendant concepts from
-cdm, and then selects the single best concept_id (or 0L) from the
-combined candidate list.
+0L), retrieves candidates using vector similarity search (plus top
+BM25 lexical hits) on that description—replacing noisy Pass 1 raw-term
+candidates—and selects the best branch concept_id (or 0L) in Hop 1.
+When cdm is also supplied and Hop 1 selects a non-zero concept that
+has standard OMOP Device descendants (1-2 hierarchy levels below), a
+coarse-to-fine Hop 2 zoom call lets the LLM either keep the Hop 1
+parent or refine to the single most accurate descendant.
 
 
 "><meta property="og:image" content="https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/logo.png"></head><body>
@@ -76,10 +82,13 @@ separated from the second-best unique concept by at least
 <li><p>When an <span class="pkg">ellmer</span> <code>Chat</code> object is supplied and <code>expandQueries</code> is
 <code>TRUE</code>, the LLM first translates brand names or abbreviations into a
 generic clinical device description (flagging non-devices directly as
-<code>0L</code>), retrieves additional candidates using that description, optionally
-appends up to <code>maxDescendants</code> standard OMOP descendant concepts from
-<code>cdm</code>, and then selects the single best <code>concept_id</code> (or <code>0L</code>) from the
-combined candidate list.</p></li>
+<code>0L</code>), retrieves candidates using vector similarity search (plus top
+BM25 lexical hits) on that description—replacing noisy Pass 1 raw-term
+candidates—and selects the best branch <code>concept_id</code> (or <code>0L</code>) in Hop 1.</p></li>
+<li><p>When <code>cdm</code> is also supplied and Hop 1 selects a non-zero concept that
+has standard OMOP Device descendants (1-2 hierarchy levels below), a
+coarse-to-fine Hop 2 zoom call lets the LLM either keep the Hop 1
+parent or refine to the single most accurate descendant.</p></li>
 </ul></li>
 </ul></div>
 
@@ -93,7 +102,7 @@ combined candidate list.</p></li>
 <span>  maxCosineDistance <span class="op">=</span> <span class="fl">0.1</span>,</span>
 <span>  minCosineMargin <span class="op">=</span> <span class="fl">0.03</span>,</span>
 <span>  topK <span class="op">=</span> <span class="fl">10L</span>,</span>
-<span>  maxDescendants <span class="op">=</span> <span class="fl">10L</span>,</span>
+<span>  maxDescendants <span class="op">=</span> <span class="fl">15L</span>,</span>
 <span>  expandQueries <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  maxRetries <span class="op">=</span> <span class="fl">3L</span></span>
 <span><span class="op">)</span></span></code></pre></div>
@@ -124,9 +133,9 @@ used to review any device names not automatically matched within
 <dt id="arg-cdm">cdm<a class="anchor" aria-label="anchor" href="#arg-cdm"></a></dt>
 <dd><p>Optional OMOP CDM reference (e.g. a <code>cdm_reference</code> object or
 named list containing <code>concept</code> and <code>concept_ancestor</code> tables). When
-supplied, up to <code>maxDescendants</code> standard Device descendants of the top
-retrieved candidates are appended to the candidate list before LLM
-selection. Defaults to <code>NULL</code>.</p></dd>
+supplied, enables coarse-to-fine Hop 2 hierarchical zoom into up to
+<code>maxDescendants</code> standard Device descendants of the Hop 1 selection.
+Defaults to <code>NULL</code>.</p></dd>
 
 
 <dt id="arg-maxcosinedistance">maxCosineDistance<a class="anchor" aria-label="anchor" href="#arg-maxcosinedistance"></a></dt>
@@ -147,9 +156,10 @@ review. Defaults to <code>10L</code>.</p></dd>
 
 
 <dt id="arg-maxdescendants">maxDescendants<a class="anchor" aria-label="anchor" href="#arg-maxdescendants"></a></dt>
-<dd><p>Integer. Maximum number of standard OMOP Device
-descendant concepts (1-2 hierarchy levels below the top retrieved
-candidates) to append when <code>cdm</code> is provided. Defaults to <code>10L</code>.</p></dd>
+<dd><p>Integer. Maximum number of relevance-ranked standard
+OMOP Device descendant concepts (1-2 hierarchy levels below the Hop 1
+selection) to evaluate during Hop 2 hierarchical zoom when <code>cdm</code> is
+provided. Set to <code>0L</code> to disable hierarchical zoom. Defaults to <code>15L</code>.</p></dd>
 
 
 <dt id="arg-expandqueries">expandQueries<a class="anchor" aria-label="anchor" href="#arg-expandqueries"></a></dt>
@@ -195,7 +205,7 @@ or no confident match is found).</p></li>
 <span class="r-in"><span>  chat <span class="op">=</span> <span class="va">local_chat</span>,</span></span>
 <span class="r-in"><span>  cdm <span class="op">=</span> <span class="va">cdm</span>,</span></span>
 <span class="r-in"><span>  maxCosineDistance <span class="op">=</span> <span class="fl">0.10</span>,</span></span>
-<span class="r-in"><span>  maxDescendants <span class="op">=</span> <span class="fl">10L</span>,</span></span>
+<span class="r-in"><span>  maxDescendants <span class="op">=</span> <span class="fl">15L</span>,</span></span>
 <span class="r-in"><span>  expandQueries <span class="op">=</span> <span class="cn">TRUE</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>

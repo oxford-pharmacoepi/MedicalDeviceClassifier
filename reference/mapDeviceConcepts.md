@@ -14,10 +14,15 @@ each `device_name` in `data` to a single standard OMOP `concept_id`.
   - When an ellmer `Chat` object is supplied and `expandQueries` is
     `TRUE`, the LLM first translates brand names or abbreviations into a
     generic clinical device description (flagging non-devices directly
-    as `0L`), retrieves additional candidates using that description,
-    optionally appends up to `maxDescendants` standard OMOP descendant
-    concepts from `cdm`, and then selects the single best `concept_id`
-    (or `0L`) from the combined candidate list.
+    as `0L`), retrieves candidates using vector similarity search (plus
+    top BM25 lexical hits) on that description—replacing noisy Pass 1
+    raw-term candidates—and selects the best branch `concept_id` (or
+    `0L`) in Hop 1.
+
+  - When `cdm` is also supplied and Hop 1 selects a non-zero concept
+    that has standard OMOP Device descendants (1-2 hierarchy levels
+    below), a coarse-to-fine Hop 2 zoom call lets the LLM either keep
+    the Hop 1 parent or refine to the single most accurate descendant.
 
 ## Usage
 
@@ -30,7 +35,7 @@ mapDeviceConcepts(
   maxCosineDistance = 0.1,
   minCosineMargin = 0.03,
   topK = 10L,
-  maxDescendants = 10L,
+  maxDescendants = 15L,
   expandQueries = TRUE,
   maxRetries = 3L
 )
@@ -62,9 +67,9 @@ mapDeviceConcepts(
 
   Optional OMOP CDM reference (e.g. a `cdm_reference` object or named
   list containing `concept` and `concept_ancestor` tables). When
-  supplied, up to `maxDescendants` standard Device descendants of the
-  top retrieved candidates are appended to the candidate list before LLM
-  selection. Defaults to `NULL`.
+  supplied, enables coarse-to-fine Hop 2 hierarchical zoom into up to
+  `maxDescendants` standard Device descendants of the Hop 1 selection.
+  Defaults to `NULL`.
 
 - maxCosineDistance:
 
@@ -85,9 +90,10 @@ mapDeviceConcepts(
 
 - maxDescendants:
 
-  Integer. Maximum number of standard OMOP Device descendant concepts
-  (1-2 hierarchy levels below the top retrieved candidates) to append
-  when `cdm` is provided. Defaults to `10L`.
+  Integer. Maximum number of relevance-ranked standard OMOP Device
+  descendant concepts (1-2 hierarchy levels below the Hop 1 selection)
+  to evaluate during Hop 2 hierarchical zoom when `cdm` is provided. Set
+  to `0L` to disable hierarchical zoom. Defaults to `15L`.
 
 - expandQueries:
 
@@ -134,7 +140,7 @@ res <- mapDeviceConcepts(
   chat = local_chat,
   cdm = cdm,
   maxCosineDistance = 0.10,
-  maxDescendants = 10L,
+  maxDescendants = 15L,
   expandQueries = TRUE
 )
 } # }
