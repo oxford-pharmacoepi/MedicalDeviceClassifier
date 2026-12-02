@@ -12,7 +12,7 @@ mapDeviceConcepts(
   maxCosineDistance = 0.1,
   minCosineMargin = 0.03,
   topK = 10L,
-  maxDescendants = 10L,
+  maxDescendants = 15L,
   expandQueries = TRUE,
   maxRetries = 3L
 )
@@ -32,9 +32,9 @@ used to review any device names not automatically matched within
 
 \item{cdm}{Optional OMOP CDM reference (e.g. a \code{cdm_reference} object or
 named list containing \code{concept} and \code{concept_ancestor} tables). When
-supplied, up to \code{maxDescendants} standard Device descendants of the top
-retrieved candidates are appended to the candidate list before LLM
-selection. Defaults to \code{NULL}.}
+supplied, enables coarse-to-fine Hop 2 hierarchical zoom into up to
+\code{maxDescendants} standard Device descendants of the Hop 1 selection.
+Defaults to \code{NULL}.}
 
 \item{maxCosineDistance}{Numeric. Maximum \code{cosine_distance} required for an
 automatic match (lower is stricter). Defaults to \code{0.10}.}
@@ -47,9 +47,10 @@ Close ties are routed to the LLM. Defaults to \code{0.03}.}
 per search pass (raw term and, if enabled, expanded description) for LLM
 review. Defaults to \code{10L}.}
 
-\item{maxDescendants}{Integer. Maximum number of standard OMOP Device
-descendant concepts (1-2 hierarchy levels below the top retrieved
-candidates) to append when \code{cdm} is provided. Defaults to \code{10L}.}
+\item{maxDescendants}{Integer. Maximum number of relevance-ranked standard
+OMOP Device descendant concepts (1-2 hierarchy levels below the Hop 1
+selection) to evaluate during Hop 2 hierarchical zoom when \code{cdm} is
+provided. Set to \code{0L} to disable hierarchical zoom. Defaults to \code{15L}.}
 
 \item{expandQueries}{Logical. If \code{TRUE} (default) and \code{chat} is provided,
 uses \code{chat} to generate a generic clinical description for unmatched terms
@@ -78,10 +79,13 @@ separated from the second-best unique concept by at least
 \item When an \pkg{ellmer} \code{Chat} object is supplied and \code{expandQueries} is
 \code{TRUE}, the LLM first translates brand names or abbreviations into a
 generic clinical device description (flagging non-devices directly as
-\code{0L}), retrieves additional candidates using that description, optionally
-appends up to \code{maxDescendants} standard OMOP descendant concepts from
-\code{cdm}, and then selects the single best \code{concept_id} (or \code{0L}) from the
-combined candidate list.
+\code{0L}), retrieves candidates using vector similarity search (plus top
+BM25 lexical hits) on that description—replacing noisy Pass 1 raw-term
+candidates—and selects the best branch \code{concept_id} (or \code{0L}) in Hop 1.
+\item When \code{cdm} is also supplied and Hop 1 selects a non-zero concept that
+has standard OMOP Device descendants (1-2 hierarchy levels below), a
+coarse-to-fine Hop 2 zoom call lets the LLM either keep the Hop 1
+parent or refine to the single most accurate descendant.
 }
 }
 }
@@ -110,7 +114,7 @@ res <- mapDeviceConcepts(
   chat = local_chat,
   cdm = cdm,
   maxCosineDistance = 0.10,
-  maxDescendants = 10L,
+  maxDescendants = 15L,
   expandQueries = TRUE
 )
 }

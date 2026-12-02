@@ -30,8 +30,9 @@ evaluateDeviceConceptMapper(
 
 \item{cdm}{Optional OMOP CDM reference (containing \code{concept} and
 \code{concept_ancestor} tables) passed to \code{\link[=mapDeviceConcepts]{mapDeviceConcepts()}} and used to
-annotate concept names and hierarchical match types in the evaluation
-output. Defaults to \code{NULL}.}
+annotate concept names, treat identical \code{concept_name}s as exact matches,
+and compute hierarchical match types in the evaluation output. Defaults to
+\code{NULL}.}
 
 \item{includeManufacturer}{Logical. If \code{TRUE} (default), includes
 \code{device_manufacturer_name} when constructing \code{device_name}.}
@@ -57,13 +58,13 @@ A list (invisibly) with three elements:
 \itemize{
 \item \code{summary}: A \code{tibble} with \code{subset}, \code{n_evaluated}, \code{n_correct},
 \code{n_unmapped} (predicted \code{0L}), \code{n_wrong_mapping} (predicted a non-zero
-\code{concept_id} that did not match \code{expected_concept_id}), and \code{accuracy}
-(exact-match percentage). When \code{cdm} is supplied, also includes
-\code{n_ancestor}, \code{n_descendant}, \code{n_sibling}, \code{n_unrelated}, and
-\code{hierarchical_accuracy} (exact + ancestor + descendant percentage).
-Includes \code{"overall"} and, when present, \code{"expected_mapped"}
-(\code{expected_concept_id != 0L}) and \code{"expected_unmapped"}
-(\code{expected_concept_id == 0L}).
+\code{concept_id} that did not match \code{expected_concept_id} or its
+\code{concept_name}), and \code{accuracy} (exact-match percentage). When \code{cdm} is
+supplied, also includes \code{n_ancestor}, \code{n_descendant}, \code{n_sibling},
+\code{n_unrelated}, and \code{hierarchical_accuracy} (exact + ancestor +
+descendant percentage). Includes \code{"overall"} and, when present,
+\code{"expected_mapped"} (\code{expected_concept_id != 0L}) and
+\code{"expected_unmapped"} (\code{expected_concept_id == 0L}).
 \item \code{task}: An evaluated \pkg{vitals} \code{Task} object. Use
 \code{res$task$view()} to inspect individual predictions or
 \code{vitals::vitals_bind()} to compare multiple models/configurations.
@@ -79,9 +80,12 @@ Uses the \pkg{vitals} package to evaluate \code{\link[=mapDeviceConcepts]{mapDev
 labelled benchmark dataset with ground-truth OMOP \code{concept_id} values.
 
 Runs \code{\link[=mapDeviceConcepts]{mapDeviceConcepts()}} once and produces a \pkg{vitals} \code{Task} with
-exact-match accuracy (\code{"C"} = Correct, \code{"I"} = Incorrect) comparing predicted
+accuracy (\code{"C"} = Correct, \code{"I"} = Incorrect) comparing predicted
 \code{concept_id} values against the benchmark \code{concept_id} (renamed to
-\code{expected_concept_id} in the returned results).
+\code{expected_concept_id} in the returned results). When \code{cdm} is provided,
+predictions with a different \code{concept_id} that share the exact same
+\code{concept_name} (case- and whitespace-insensitive) are also counted as
+correct.
 
 Works with both LLM-assisted runs (\code{chat} supplied) and retrieval-only runs
 (\code{chat = NULL}). When \code{cdm} is provided, it is passed to \code{\link[=mapDeviceConcepts]{mapDeviceConcepts()}}

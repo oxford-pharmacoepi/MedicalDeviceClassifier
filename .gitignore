@@ -3,3 +3,5 @@
 .RData
 .Ruserdata
 docs
+*.zip
+/AccessGUDID_Delimited_Full_Release_20261201
