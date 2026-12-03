@@ -31,12 +31,7 @@ lookupGudidDevice <- function(ids, gudid) {
     detected_type = detectIdType(ids)
   )
 
-  uniqueResults <- fetchDeviceLocal(inputTbl, gudid) |>
-    dplyr::select(
-      "query_id", "detected_type", "status", "primary_di",
-      "brand_name", "manufacturer_name", "version_model",
-      "device_description", "is_implantable"
-    )
+  uniqueResults <- fetchDeviceLocal(inputTbl, gudid)
 
   classes <- lookupFdaClass(inputTbl$query_id, gudid)
 
@@ -46,12 +41,17 @@ lookupGudidDevice <- function(ids, gudid) {
     dplyr::select(
       "ids" = "query_id",
       "brand_name",
-      "manufacturer_name",
+      "company_name",
       "device_description",
-      "version_model",
+      "version_model_number",
       "is_implantable",
+      "single_use",
+      "device_combination_product",
+      "mri_safety_status",
+      "device_sterile",
       "fda_class"
     )
+
 }
 
 fetchDeviceLocal <- function(inputTbl, gudid) {
@@ -105,14 +105,6 @@ fetchDeviceLocal <- function(inputTbl, gudid) {
 
   devTbl <- gudid$device |>
     dplyr::filter(primary_di %in% !!primaryDis) |>
-    dplyr::select(
-      "primary_di",
-      "brand_name",
-      "manufacturer_name"  = "company_name",
-      "version_model"      = "version_model_number",
-      "catalog_number",
-      "device_description"
-    ) |>
     dplyr::collect() |>
     dplyr::left_join(gmdnTbl, by = "primary_di")
 
