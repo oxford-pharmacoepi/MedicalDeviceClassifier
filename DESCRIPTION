@@ -36,6 +36,7 @@ Imports:
     DBI,
     curl, 
     duckdb,
-    xml2
+    xml2,
+    jsonlite
 VignetteBuilder: knitr
 URL: https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/
