@@ -1,4 +1,27 @@
 url: https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/
 template:
   bootstrap: 5
+  light-switch: true
+  bslib:
+    primary: "#0054AD"
+    border-radius: 0.5rem
+    btn-border-radius: 0.25rem
+    danger: "#A6081A"
 
+navbar:
+  structure:
+    right: [search, github, lightswitch]
+
+reference:
+- subtitle: AccessGUDID
+- contents:
+  - matches("downloadGudid|buildGudidDb|gudidFromCon|lookupGudidDevice|lookupGudidGmdn|lookupGudidSnomed")
+- subtitle: DM+D
+- contents:
+  - matches("downloadDmd|buildDmdDb|dmdFromCon|lookupDmdDevice")
+- subtitle: Classifying mecidal devices
+- contents:
+  - matches("classifyMedicalDevices|^DeviceClassifier|evaluateDeviceClassifier|device_test_set")
+- subtitle: Mapping medical devices
+- contents:
+  - matches("mapDeviceConcepts|buildDeviceConceptStore|evaluateDeviceConceptMapper|mapping_test_set")
