@@ -6,34 +6,34 @@
 #' dataset.
 #'
 #' Runs [classifyMedicalDevices()] once and produces a separate \pkg{vitals}
-#' `Task` and accuracy score (`"C"` = Correct, `"I"` = Incorrect) for each of
-#' the nine classification columns:
-#' * `is_medical_device`: Scored across all rows in `data`.
+#' `Task` and accuracy score (`"C"` = Correct, `"I"` = Incorrect) for each
+#' `expected_*` benchmark column present in `data`:
+#' * `is_medical_device`: Scored across all rows in `data` (when
+#'   `expected_is_medical_device` is present).
 #' * `device_class`, `fda_medical_speciality`, `mhra_medical_speciality`,
 #'   `ema_medical_speciality`, `emdn_category`, `is_implantable`, `is_active`,
 #'   `is_software`: Scored across true medical devices
-#'   (`expected_is_medical_device == "yes"`).
+#'   (`expected_is_medical_device == "yes"`) when `expected_is_medical_device`
+#'   is present, or across all rows with non-`NA` expected values otherwise.
 #'
 #' @param chat An \pkg{ellmer} `Chat` object to evaluate.
 #' @param data A labelled benchmark `data.frame` or `tibble` containing
-#'   `device_name`, `expected_is_medical_device`, `expected_device_class`,
-#'   `expected_fda_medical_speciality`, `expected_mhra_medical_speciality`,
-#'   `expected_ema_medical_speciality`, `expected_emdn_category`,
-#'   `expected_is_implantable`, `expected_is_active`, and
-#'   `expected_is_software`.
+#'   `device_name` and one or more of: `expected_is_medical_device`,
+#'   `expected_device_class`, `expected_fda_medical_speciality`,
+#'   `expected_mhra_medical_speciality`, `expected_ema_medical_speciality`,
+#'   `expected_emdn_category`, `expected_is_implantable`,
+#'   `expected_is_active`, `expected_is_software`.
 #' @param batchSize Integer passed to [classifyMedicalDevices()].
 #' @param maxRetries Integer passed to [classifyMedicalDevices()].
 #'
 #' @return A list (invisibly) with three elements:
 #'   \itemize{
 #'     \item `summary`: A `tibble` with `column`, `n_evaluated`, `n_correct`,
-#'       and `accuracy` (percentage) for each of the nine columns.
-#'     \item `tasks`: A named list of nine evaluated \pkg{vitals} `Task`
-#'       objects (`is_medical_device`, `device_class`,
-#'       `fda_medical_speciality`, `mhra_medical_speciality`,
-#'       `ema_medical_speciality`, `emdn_category`, `is_implantable`,
-#'       `is_active`, `is_software`). Use `vitals::vitals_bind()` to combine
-#'       them or `res$tasks$device_class$view()` to inspect a specific column.
+#'       and `accuracy` (percentage) for each evaluated column.
+#'     \item `tasks`: A named list of evaluated \pkg{vitals} `Task` objects
+#'       for the evaluated columns. Use `vitals::vitals_bind()` to combine
+#'       them or `res$tasks$fda_medical_speciality$view()` to inspect a specific
+#'       column.
 #'     \item `results`: A `tibble` combining `data` with the model's predictions
 #'       and a logical `any_incorrect` flag (`TRUE` if any evaluated column
 #'       for that row did not match the expected value).
@@ -66,9 +66,15 @@ evaluateDeviceClassifier <- function(chat,
   if (!inherits(chat, "Chat")) {
     cli::cli_abort("{.arg chat} must be an {.pkg ellmer} {.cls Chat} object.")
   }
+  if (!is.data.frame(data) || !"device_name" %in% names(data)) {
+    cli::cli_abort(
+      "{.arg data} must be a data.frame or tibble containing a {.col device_name} column."
+    )
+  }
+
   name <- chat$get_model()
 
-  col_map <- c(
+  full_col_map <- c(
     is_medical_device       = "expected_is_medical_device",
     device_class            = "expected_device_class",
     fda_medical_speciality  = "expected_fda_medical_speciality",
@@ -80,11 +86,20 @@ evaluateDeviceClassifier <- function(chat,
     is_software             = "expected_is_software"
   )
 
-  req_cols <- c("device_name", unname(col_map))
-  missing_cols <- setdiff(req_cols, names(data))
-  if (length(missing_cols) > 0L) {
-    cli::cli_abort(
-      "{.arg data} is missing required benchmark column{?s}: {.col {missing_cols}}."
+  # Filter down to whichever expected_* columns exist in `data`
+  col_map <- full_col_map[unname(full_col_map) %in% names(data)]
+
+  if (length(col_map) == 0L) {
+    cli::cli_abort(c(
+      "{.arg data} must contain at least one expected benchmark column.",
+      "i" = "Supported columns: {.col {unname(full_col_map)}}."
+    ))
+  }
+
+  skipped_cols <- setdiff(unname(full_col_map), unname(col_map))
+  if (length(skipped_cols) > 0L) {
+    cli::cli_inform(
+      "Evaluating {.val {length(col_map)}} available benchmark column{?s} (skipping absent: {.col {skipped_cols}})."
     )
   }
 
@@ -135,6 +150,8 @@ evaluateDeviceClassifier <- function(chat,
     }
   }
 
+  has_is_device_col <- "expected_is_medical_device" %in% names(preds)
+
   tasks <- vector("list", length(col_map))
   names(tasks) <- names(col_map)
   summary_rows <- vector("list", length(col_map))
@@ -145,8 +162,14 @@ evaluateDeviceClassifier <- function(chat,
 
     eval_df <- if (pred_col == "is_medical_device") {
       preds
+    } else if (has_is_device_col) {
+      dplyr::filter(
+        preds,
+        !is.na(.data$expected_is_medical_device) &
+          .data$expected_is_medical_device == "yes"
+      )
     } else {
-      dplyr::filter(preds, .data$expected_is_medical_device == "yes")
+      dplyr::filter(preds, !is.na(.data[[exp_col]]))
     }
 
     eval_dataset <- eval_df |>
@@ -182,8 +205,12 @@ evaluateDeviceClassifier <- function(chat,
     )
   }
 
-  is_expected_device <- !is.na(preds$expected_is_medical_device) &
-    preds$expected_is_medical_device == "yes"
+  is_expected_device <- if (has_is_device_col) {
+    !is.na(preds$expected_is_medical_device) &
+      preds$expected_is_medical_device == "yes"
+  } else {
+    rep(TRUE, nrow(preds))
+  }
 
   any_incorrect <- rep(FALSE, nrow(preds))
   for (i in seq_along(col_map)) {
@@ -196,8 +223,10 @@ evaluateDeviceClassifier <- function(chat,
     col_match <- !is.na(pred_vals) & !is.na(exp_vals) & pred_vals == exp_vals
     in_scope <- if (pred_col == "is_medical_device") {
       rep(TRUE, nrow(preds))
-    } else {
+    } else if (has_is_device_col) {
       is_expected_device
+    } else {
+      !is.na(exp_vals)
     }
 
     any_incorrect <- any_incorrect | (in_scope & !col_match)
