@@ -4,7 +4,7 @@
 \alias{classifyMedicalDevices}
 \title{Classify medical devices}
 \usage{
-classifyMedicalDevices(chat, data, maxRetries = 3L, batchSize = 1L)
+classifyMedicalDevices(chat, data, maxRetries = 3L, batchSize = 15L)
 }
 \arguments{
 \item{chat}{An \pkg{ellmer} \code{Chat} object (such as from

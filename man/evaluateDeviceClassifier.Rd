@@ -10,11 +10,11 @@ evaluateDeviceClassifier(chat, data, batchSize = 1L, maxRetries = 3L)
 \item{chat}{An \pkg{ellmer} \code{Chat} object to evaluate.}
 
 \item{data}{A labelled benchmark \code{data.frame} or \code{tibble} containing
-\code{device_name}, \code{expected_is_medical_device}, \code{expected_device_class},
-\code{expected_fda_medical_speciality}, \code{expected_mhra_medical_speciality},
-\code{expected_ema_medical_speciality}, \code{expected_emdn_category},
-\code{expected_is_implantable}, \code{expected_is_active}, and
-\code{expected_is_software}.}
+\code{device_name} and one or more of: \code{expected_is_medical_device},
+\code{expected_device_class}, \code{expected_fda_medical_speciality},
+\code{expected_mhra_medical_speciality}, \code{expected_ema_medical_speciality},
+\code{expected_emdn_category}, \code{expected_is_implantable},
+\code{expected_is_active}, \code{expected_is_software}.}
 
 \item{batchSize}{Integer passed to \code{\link[=classifyMedicalDevices]{classifyMedicalDevices()}}.}
 
@@ -24,13 +24,11 @@ evaluateDeviceClassifier(chat, data, batchSize = 1L, maxRetries = 3L)
 A list (invisibly) with three elements:
 \itemize{
 \item \code{summary}: A \code{tibble} with \code{column}, \code{n_evaluated}, \code{n_correct},
-and \code{accuracy} (percentage) for each of the nine columns.
-\item \code{tasks}: A named list of nine evaluated \pkg{vitals} \code{Task}
-objects (\code{is_medical_device}, \code{device_class},
-\code{fda_medical_speciality}, \code{mhra_medical_speciality},
-\code{ema_medical_speciality}, \code{emdn_category}, \code{is_implantable},
-\code{is_active}, \code{is_software}). Use \code{vitals::vitals_bind()} to combine
-them or \code{res$tasks$device_class$view()} to inspect a specific column.
+and \code{accuracy} (percentage) for each evaluated column.
+\item \code{tasks}: A named list of evaluated \pkg{vitals} \code{Task} objects
+for the evaluated columns. Use \code{vitals::vitals_bind()} to combine
+them or \code{res$tasks$fda_medical_speciality$view()} to inspect a specific
+column.
 \item \code{results}: A \code{tibble} combining \code{data} with the model's predictions
 and a logical \code{any_incorrect} flag (\code{TRUE} if any evaluated column
 for that row did not match the expected value).
@@ -42,14 +40,16 @@ accuracy with \code{\link[=classifyMedicalDevices]{classifyMedicalDevices()}} ag
 dataset.
 
 Runs \code{\link[=classifyMedicalDevices]{classifyMedicalDevices()}} once and produces a separate \pkg{vitals}
-\code{Task} and accuracy score (\code{"C"} = Correct, \code{"I"} = Incorrect) for each of
-the nine classification columns:
+\code{Task} and accuracy score (\code{"C"} = Correct, \code{"I"} = Incorrect) for each
+\verb{expected_*} benchmark column present in \code{data}:
 \itemize{
-\item \code{is_medical_device}: Scored across all rows in \code{data}.
+\item \code{is_medical_device}: Scored across all rows in \code{data} (when
+\code{expected_is_medical_device} is present).
 \item \code{device_class}, \code{fda_medical_speciality}, \code{mhra_medical_speciality},
 \code{ema_medical_speciality}, \code{emdn_category}, \code{is_implantable}, \code{is_active},
 \code{is_software}: Scored across true medical devices
-(\code{expected_is_medical_device == "yes"}).
+(\code{expected_is_medical_device == "yes"}) when \code{expected_is_medical_device}
+is present, or across all rows with non-\code{NA} expected values otherwise.
 }
 }
 \examples{

@@ -18,9 +18,9 @@ knitr::opts_chunk$set(
 
 # Benchmarking LLM performance for classifying medical devices
 
-## Benchmark results
+## Benchmark results: bespoke test set
 
-We have assessed the performance of a range of LLM models against a test set of 150 devices. These range from smaller, open-weight models to frontier, closed-weight models.
+We have assessed the performance of a range of LLM models against a bespoke test set of devices. The models compared range from smaller, open-weight models to frontier, closed-weight models.
 
 ```{r, warning=FALSE, message= FALSE, echo=FALSE, dpi = 150}
 library(dplyr)
@@ -46,7 +46,48 @@ benchmark_models <- c(
 benchmark_summary <- readr::read_csv(here::here("vignettes", "benchmark_summary.csv"))
 
 benchmark_summary |>
-  filter(model %in% benchmark_models) |> 
+  filter(model %in% benchmark_models) |>
+  mutate(model = factor(model,
+                        levels = benchmark_models)) |>
+  ggplot(aes(x = accuracy, y = column, colour = model)) +
+  geom_linerange(
+    aes(xmin = 0, xmax = accuracy),
+    linewidth = 0.8
+  ) +
+  geom_point(size = 3.5) +
+  geom_label(
+    aes(label = paste0(round(accuracy, 0), "%")),
+    hjust = 1.25,
+    fill = "white",
+    linewidth = 0.25,
+    label.padding = unit(0.15, "lines"),
+    size = 3,
+    show.legend = FALSE
+  ) +
+  facet_wrap(vars(model), ncol = 2) +
+  scale_x_continuous(limits = c(0, 100),
+                     expand = expansion(mult = c(0, 0.05))) +
+  labs(
+    x = "Accuracy (%)",
+    y = NULL,
+    colour = "Model"
+  ) +
+  theme_minimal() +
+  theme(
+    strip.text.y = element_text(angle = 0, hjust = 0),
+    legend.position = "none"
+  )
+```
+
+## Benchmark results: AccessGUDID test set
+
+We have also benchmarked performance against a set of 100 randomly chosen devices in AccessGUDID, for the device variables included there.
+
+```{r, warning=FALSE, message= FALSE, echo=FALSE, dpi = 150}
+gudid_benchmark_summary <- readr::read_csv(here::here("vignettes", "gudid_benchmark_summary.csv"))
+
+gudid_benchmark_summary |>
+  filter(model %in% benchmark_models) |>
   mutate(model = factor(model,
                         levels = benchmark_models)) |>
   ggplot(aes(x = accuracy, y = column, colour = model)) +

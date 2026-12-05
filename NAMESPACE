@@ -5,6 +5,7 @@ export(buildDeviceConceptStore)
 export(buildDmdDb)
 export(buildGudidDb)
 export(classifyMedicalDevices)
+export(createGudidBenchmark)
 export(dmdFromCon)
 export(downloadDmd)
 export(downloadGudid)
@@ -46,10 +47,12 @@ importFrom(dplyr,
   filter,
   group_by,
   if_else,
+  inner_join,
   left_join,
   mutate,
   pick,
   select,
+  slice_sample,
   summarise,
   tbl
 )
@@ -61,6 +64,7 @@ importFrom(purrr,
   map_chr,
   map_dfc,
   map_dfr,
+  pmap_chr,
   walk
 )
 importFrom(rlang,
@@ -68,6 +72,7 @@ importFrom(rlang,
   set_names
 )
 importFrom(stats,na.omit)
+importFrom(stringr,str_squish)
 importFrom(tibble,tibble)
 importFrom(tools,file_path_sans_ext)
 importFrom(utils,
