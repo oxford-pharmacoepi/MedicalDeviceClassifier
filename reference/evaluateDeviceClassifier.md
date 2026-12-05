@@ -8,14 +8,18 @@ against a labelled benchmark dataset.
 Runs
 [`classifyMedicalDevices()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/classifyMedicalDevices.md)
 once and produces a separate vitals `Task` and accuracy score (`"C"` =
-Correct, `"I"` = Incorrect) for each of the nine classification columns:
+Correct, `"I"` = Incorrect) for each `expected_*` benchmark column
+present in `data`:
 
-- `is_medical_device`: Scored across all rows in `data`.
+- `is_medical_device`: Scored across all rows in `data` (when
+  `expected_is_medical_device` is present).
 
 - `device_class`, `fda_medical_speciality`, `mhra_medical_speciality`,
   `ema_medical_speciality`, `emdn_category`, `is_implantable`,
   `is_active`, `is_software`: Scored across true medical devices
-  (`expected_is_medical_device == "yes"`).
+  (`expected_is_medical_device == "yes"`) when
+  `expected_is_medical_device` is present, or across all rows with
+  non-`NA` expected values otherwise.
 
 ## Usage
 
@@ -31,12 +35,12 @@ evaluateDeviceClassifier(chat, data, batchSize = 1L, maxRetries = 3L)
 
 - data:
 
-  A labelled benchmark `data.frame` or `tibble` containing
-  `device_name`, `expected_is_medical_device`, `expected_device_class`,
-  `expected_fda_medical_speciality`, `expected_mhra_medical_speciality`,
-  `expected_ema_medical_speciality`, `expected_emdn_category`,
-  `expected_is_implantable`, `expected_is_active`, and
-  `expected_is_software`.
+  A labelled benchmark `data.frame` or `tibble` containing `device_name`
+  and one or more of: `expected_is_medical_device`,
+  `expected_device_class`, `expected_fda_medical_speciality`,
+  `expected_mhra_medical_speciality`, `expected_ema_medical_speciality`,
+  `expected_emdn_category`, `expected_is_implantable`,
+  `expected_is_active`, `expected_is_software`.
 
 - batchSize:
 
@@ -53,15 +57,13 @@ evaluateDeviceClassifier(chat, data, batchSize = 1L, maxRetries = 3L)
 A list (invisibly) with three elements:
 
 - `summary`: A `tibble` with `column`, `n_evaluated`, `n_correct`, and
-  `accuracy` (percentage) for each of the nine columns.
+  `accuracy` (percentage) for each evaluated column.
 
-- `tasks`: A named list of nine evaluated vitals `Task` objects
-  (`is_medical_device`, `device_class`, `fda_medical_speciality`,
-  `mhra_medical_speciality`, `ema_medical_speciality`, `emdn_category`,
-  `is_implantable`, `is_active`, `is_software`). Use
+- `tasks`: A named list of evaluated vitals `Task` objects for the
+  evaluated columns. Use
   [`vitals::vitals_bind()`](https://vitals.tidyverse.org/reference/vitals_bind.html)
-  to combine them or `res$tasks$device_class$view()` to inspect a
-  specific column.
+  to combine them or `res$tasks$fda_medical_speciality$view()` to
+  inspect a specific column.
 
 - `results`: A `tibble` combining `data` with the model's predictions
   and a logical `any_incorrect` flag (`TRUE` if any evaluated column for

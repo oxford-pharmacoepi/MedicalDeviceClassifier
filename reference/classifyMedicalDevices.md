@@ -41,7 +41,7 @@ to classify device data on the following:
 ## Usage
 
 ``` r
-classifyMedicalDevices(chat, data, maxRetries = 3L, batchSize = 1L)
+classifyMedicalDevices(chat, data, maxRetries = 3L, batchSize = 15L)
 ```
 
 ## Arguments

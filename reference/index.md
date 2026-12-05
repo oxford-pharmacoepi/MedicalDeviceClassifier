@@ -4,6 +4,8 @@
 
 - [`buildGudidDb()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/buildGudidDb.md)
   : Create a DuckDB database from AccessGUDID text files
+- [`createGudidBenchmark()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/createGudidBenchmark.md)
+  : Create a benchmark dataset from an AccessGUDID database
 - [`downloadGudid()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/downloadGudid.md)
   : Download the latest AccessGUDID release, SNOMED CT mappings, and FDA
   device classifications

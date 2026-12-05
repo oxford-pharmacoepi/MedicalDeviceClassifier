@@ -2,13 +2,20 @@
 
 ## Benchmarking LLM performance for classifying medical devices
 
-### Benchmark results
+### Benchmark results: bespoke test set
 
-We have assessed the performance of a range of LLM models against a test
-set of 150 devices. These range from smaller, open-weight models to
-frontier, closed-weight models.
+We have assessed the performance of a range of LLM models against a
+bespoke test set of devices. The models compared range from smaller,
+open-weight models to frontier, closed-weight models.
 
 ![](evaluating_models_for_classifying_medical_devices_files/figure-html/unnamed-chunk-2-1.png)
+
+### Benchmark results: AccessGUDID test set
+
+We have also benchmarked performance against a set of 100 randomly
+chosen devices in AccessGUDID, for the device variables included there.
+
+![](evaluating_models_for_classifying_medical_devices_files/figure-html/unnamed-chunk-3-1.png)
 
 ### Testing an LLM
 
