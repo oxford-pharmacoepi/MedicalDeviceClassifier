@@ -15,7 +15,7 @@ navbar:
 reference:
 - subtitle: AccessGUDID
 - contents:
-  - matches("downloadGudid|buildGudidDb|gudidFromCon|lookupGudidDevice|lookupGudidGmdn|lookupGudidSnomed")
+  - matches("downloadGudid|buildGudidDb|gudidFromCon|lookupGudidDevice|lookupGudidGmdn|lookupGudidSnomed|createGudidBenchmark")
 - subtitle: DM+D
 - contents:
   - matches("downloadDmd|buildDmdDb|dmdFromCon|lookupDmdDevice")
