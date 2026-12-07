@@ -50,7 +50,7 @@ pak::pak("oxford-pharmacoepi/MedicalDeviceClassifier")
 - [`device_test_set`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/device_test_set.md)
   : Example medical devices and non-device clinical products
 - [`evaluateDeviceClassifier()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/evaluateDeviceClassifier.md)
-  : Evaluate an LLM on the medical device classification benchmark
+  : Evaluate a medical device classifier on a labelled benchmark
 
 ### Mapping medical devices
 

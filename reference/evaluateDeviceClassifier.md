@@ -1,9 +1,9 @@
-# Evaluate an LLM on the medical device classification benchmark
+# Evaluate a medical device classifier on a labelled benchmark
 
-Uses the vitals package to evaluate an ellmer `Chat` model's accuracy
-with
+Uses the vitals package to evaluate
 [`classifyMedicalDevices()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/classifyMedicalDevices.md)
-against a labelled benchmark dataset.
+using an ellmer `Chat` model, a decisions decider object, or both in
+combination against a labelled benchmark dataset.
 
 Runs
 [`classifyMedicalDevices()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/classifyMedicalDevices.md)
@@ -24,14 +24,23 @@ present in `data`:
 ## Usage
 
 ``` r
-evaluateDeviceClassifier(chat, data, batchSize = 1L, maxRetries = 3L)
+evaluateDeviceClassifier(
+  chat = NULL,
+  data,
+  decider = NULL,
+  deciderThreshold = list(is_medical_device = 0.9, device_class = 0.9, attributes = 0.9,
+    taxonomies = 0.9),
+  batchSize = 1L,
+  maxRetries = 3L
+)
 ```
 
 ## Arguments
 
 - chat:
 
-  An ellmer `Chat` object to evaluate.
+  Optional ellmer `Chat` object to evaluate. When `NULL` (default),
+  `decider` must be supplied and only the decision model is evaluated.
 
 - data:
 
@@ -42,15 +51,28 @@ evaluateDeviceClassifier(chat, data, batchSize = 1L, maxRetries = 3L)
   `expected_emdn_category`, `expected_is_implantable`,
   `expected_is_active`, `expected_is_software`.
 
+- decider:
+
+  Optional decisions decider object passed to
+  [`classifyMedicalDevices()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/classifyMedicalDevices.md).
+
+- deciderThreshold:
+
+  Named list of confidence thresholds passed to
+  [`classifyMedicalDevices()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/classifyMedicalDevices.md).
+  Ignored when `chat` is `NULL`.
+
 - batchSize:
 
   Integer passed to
   [`classifyMedicalDevices()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/classifyMedicalDevices.md).
+  Ignored when `chat` is `NULL`.
 
 - maxRetries:
 
   Integer passed to
   [`classifyMedicalDevices()`](https://oxford-pharmacoepi.github.io/MedicalDeviceClassifier/reference/classifyMedicalDevices.md).
+  Ignored when `chat` is `NULL`.
 
 ## Value
 
@@ -76,8 +98,17 @@ if (FALSE) { # \dontrun{
 library(ellmer)
 library(vitals)
 
+# LLM only
 chat <- chat_google_gemini(model = "gemini-2.5-flash")
 eval_res <- evaluateDeviceClassifier(chat, benchmark_data, batchSize = 20L)
+
+# Decision model only
+decider <- decisions::decider_typesafe()
+eval_decider <- evaluateDeviceClassifier(data = benchmark_data, decider = decider)
+
+# Hybrid (decider fronted, LLM fallback)
+eval_hybrid <- evaluateDeviceClassifier(chat, benchmark_data, decider = decider)
+
 eval_res$summary
 dplyr::filter(eval_res$results, any_incorrect)
 } # }
