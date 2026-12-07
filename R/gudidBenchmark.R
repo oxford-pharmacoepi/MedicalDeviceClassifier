@@ -16,6 +16,7 @@
 #'   sample. If `NULL` (default), includes all eligible devices in `gudid`.
 #' @param seed Optional single integer seed for reproducible sampling when `n`
 #'   is specified.
+#' @param includeDescription Whether to include device description
 #'
 #' @return A [tibble::tibble()] containing `primary_di`, `device_name`,
 #'   `expected_is_medical_device`, `expected_fda_medical_speciality`, and
@@ -30,7 +31,8 @@
 #' @export
 createGudidBenchmark <- function(gudid,
                                  n = 50,
-                                 seed = NULL) {
+                                 seed = NULL,
+                                 includeDescription = FALSE) {
   validateGudidRef(gudid)
 
   if (!is.null(n)) {
@@ -41,6 +43,9 @@ createGudidBenchmark <- function(gudid,
   }
   if (!is.null(seed)) {
     set.seed(as.integer(seed))
+  }
+  if (!is.logical(includeDescription) || length(includeDescription) != 1L || is.na(includeDescription)) {
+    cli::cli_abort("{.arg includeDescription} must be {.val TRUE} or {.val FALSE}.")
   }
 
   # 1. Restrict to devices with non-empty text, implantable status, and product codes
@@ -54,18 +59,33 @@ createGudidBenchmark <- function(gudid,
     dplyr::select("primary_di") |>
     dplyr::distinct()
 
-  candidates <- gudid$device |>
-    dplyr::filter(
-      (!is.na(.data$brand_name) & trimws(.data$brand_name) != "") |
-        (!is.na(.data$version_model_number) & trimws(.data$version_model_number) != "") |
-        (!is.na(.data$device_description) & trimws(.data$device_description) != "")
-    ) |>
-    dplyr::select(
-      "primary_di",
-      "brand_name",
-      "version_model_number",
-      "device_description"
-    ) |>
+  if (includeDescription) {
+    candidates <- gudid$device |>
+      dplyr::filter(
+        (!is.na(.data$brand_name) & trimws(.data$brand_name) != "") |
+          (!is.na(.data$version_model_number) & trimws(.data$version_model_number) != "") |
+          (!is.na(.data$device_description) & trimws(.data$device_description) != "")
+      ) |>
+      dplyr::select(
+        "primary_di",
+        "brand_name",
+        "version_model_number",
+        "device_description"
+      )
+  } else {
+    candidates <- gudid$device |>
+      dplyr::filter(
+        (!is.na(.data$brand_name) & trimws(.data$brand_name) != "") |
+          (!is.na(.data$version_model_number) & trimws(.data$version_model_number) != "")
+      ) |>
+      dplyr::select(
+        "primary_di",
+        "brand_name",
+        "version_model_number"
+      )
+  }
+
+  candidates <- candidates |>
     dplyr::inner_join(valid_imp_dis, by = "primary_di") |>
     dplyr::inner_join(valid_pc_dis, by = "primary_di")
 
@@ -137,13 +157,19 @@ createGudidBenchmark <- function(gudid,
       .groups = "drop"
     )
 
-  # 4. Paste together brand_name, version_model_number, and device_description
-  paste_device_parts <- function(brand, model, desc) {
-    parts <- stringr::str_squish(as.character(c(brand, model, desc)))
+  # 4. Paste together brand_name, version_model_number, and (optionally) device_description
+  paste_device_parts <- function(...) {
+    parts <- stringr::str_squish(as.character(c(...)))
     parts <- parts[!is.na(parts) & nzchar(parts)]
     parts <- unique(parts)
     if (length(parts) == 0L) return(NA_character_)
     paste(parts, collapse = " - ")
+  }
+
+  name_cols <- if (includeDescription) {
+    c("brand_name", "version_model_number", "device_description")
+  } else {
+    c("brand_name", "version_model_number")
   }
 
   out <- sampled_dev |>
@@ -151,7 +177,7 @@ createGudidBenchmark <- function(gudid,
     dplyr::left_join(fda_spec_tbl, by = "primary_di") |>
     dplyr::mutate(
       device_name = purrr::pmap_chr(
-        list(.data$brand_name, .data$version_model_number, .data$device_description),
+        dplyr::pick(dplyr::all_of(name_cols)),
         paste_device_parts
       ),
       expected_is_medical_device = "yes"

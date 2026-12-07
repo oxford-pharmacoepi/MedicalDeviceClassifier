@@ -4,7 +4,7 @@
 \alias{createGudidBenchmark}
 \title{Create a benchmark dataset from an AccessGUDID database}
 \usage{
-createGudidBenchmark(gudid, n = 50, seed = NULL)
+createGudidBenchmark(gudid, n = 50, seed = NULL, includeDescription = FALSE)
 }
 \arguments{
 \item{gudid}{A \code{"gudid_ref"} object created by \code{\link[=gudidFromCon]{gudidFromCon()}}.}
@@ -14,6 +14,8 @@ sample. If \code{NULL} (default), includes all eligible devices in \code{gudid}.
 
 \item{seed}{Optional single integer seed for reproducible sampling when \code{n}
 is specified.}
+
+\item{includeDescription}{Whether to include device description}
 }
 \value{
 A \code{\link[tibble:tibble]{tibble::tibble()}} containing \code{primary_di}, \code{device_name},
