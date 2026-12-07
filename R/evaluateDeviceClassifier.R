@@ -1,9 +1,9 @@
-#' Evaluate an LLM on the medical device classification benchmark
+#' Evaluate a medical device classifier on a labelled benchmark
 #'
 #' @description
-#' Uses the \pkg{vitals} package to evaluate an \pkg{ellmer} `Chat` model's
-#' accuracy with [classifyMedicalDevices()] against a labelled benchmark
-#' dataset.
+#' Uses the \pkg{vitals} package to evaluate [classifyMedicalDevices()] using an
+#' \pkg{ellmer} `Chat` model, a \pkg{decisions} decider object, or both in
+#' combination against a labelled benchmark dataset.
 #'
 #' Runs [classifyMedicalDevices()] once and produces a separate \pkg{vitals}
 #' `Task` and accuracy score (`"C"` = Correct, `"I"` = Incorrect) for each
@@ -16,15 +16,23 @@
 #'   (`expected_is_medical_device == "yes"`) when `expected_is_medical_device`
 #'   is present, or across all rows with non-`NA` expected values otherwise.
 #'
-#' @param chat An \pkg{ellmer} `Chat` object to evaluate.
+#' @param chat Optional \pkg{ellmer} `Chat` object to evaluate. When `NULL`
+#'   (default), `decider` must be supplied and only the decision model is
+#'   evaluated.
 #' @param data A labelled benchmark `data.frame` or `tibble` containing
 #'   `device_name` and one or more of: `expected_is_medical_device`,
 #'   `expected_device_class`, `expected_fda_medical_speciality`,
 #'   `expected_mhra_medical_speciality`, `expected_ema_medical_speciality`,
 #'   `expected_emdn_category`, `expected_is_implantable`,
 #'   `expected_is_active`, `expected_is_software`.
-#' @param batchSize Integer passed to [classifyMedicalDevices()].
-#' @param maxRetries Integer passed to [classifyMedicalDevices()].
+#' @param decider Optional \pkg{decisions} decider object passed to
+#'   [classifyMedicalDevices()].
+#' @param deciderThreshold Named list of confidence thresholds passed to
+#'   [classifyMedicalDevices()]. Ignored when `chat` is `NULL`.
+#' @param batchSize Integer passed to [classifyMedicalDevices()]. Ignored when
+#'   `chat` is `NULL`.
+#' @param maxRetries Integer passed to [classifyMedicalDevices()]. Ignored when
+#'   `chat` is `NULL`.
 #'
 #' @return A list (invisibly) with three elements:
 #'   \itemize{
@@ -44,16 +52,32 @@
 #' library(ellmer)
 #' library(vitals)
 #'
+#' # LLM only
 #' chat <- chat_google_gemini(model = "gemini-2.5-flash")
 #' eval_res <- evaluateDeviceClassifier(chat, benchmark_data, batchSize = 20L)
+#'
+#' # Decision model only
+#' decider <- decisions::decider_typesafe()
+#' eval_decider <- evaluateDeviceClassifier(data = benchmark_data, decider = decider)
+#'
+#' # Hybrid (decider fronted, LLM fallback)
+#' eval_hybrid <- evaluateDeviceClassifier(chat, benchmark_data, decider = decider)
+#'
 #' eval_res$summary
 #' dplyr::filter(eval_res$results, any_incorrect)
 #' }
 #'
 #' @importFrom rlang .data
 #' @export
-evaluateDeviceClassifier <- function(chat,
+evaluateDeviceClassifier <- function(chat = NULL,
                                      data,
+                                     decider = NULL,
+                                     deciderThreshold = list(
+                                       is_medical_device = 0.9,
+                                       device_class = 0.9,
+                                       attributes = 0.9,
+                                       taxonomies = 0.9
+                                     ),
                                      batchSize = 1L,
                                      maxRetries = 3L) {
 
@@ -63,16 +87,41 @@ evaluateDeviceClassifier <- function(chat,
   )
   vitals::vitals_log_dir_set(tempdir())
 
-  if (!inherits(chat, "Chat")) {
-    cli::cli_abort("{.arg chat} must be an {.pkg ellmer} {.cls Chat} object.")
+  if (is.null(chat) && is.null(decider)) {
+    cli::cli_abort(c(
+      "At least one of {.arg chat} or {.arg decider} must be provided.",
+      "i" = "Supply an {.pkg ellmer} {.cls Chat} object, a {.pkg decisions} decider object, or both."
+    ))
   }
+
+  if (!is.null(chat) && !inherits(chat, "Chat")) {
+    cli::cli_abort("{.arg chat} must be an {.pkg ellmer} {.cls Chat} object or {.val NULL}.")
+  }
+
   if (!is.data.frame(data) || !"device_name" %in% names(data)) {
     cli::cli_abort(
       "{.arg data} must be a data.frame or tibble containing a {.col device_name} column."
     )
   }
 
-  name <- chat$get_model()
+  get_decider_label <- function(d) {
+    for (field in c("model", "name", "type", "backend")) {
+      val <- tryCatch(d[[field]], error = function(e) NULL)
+      if (is.character(val) && length(val) == 1L && nzchar(val)) {
+        return(val)
+      }
+    }
+    cls <- class(d)
+    if (length(cls) > 0L && nzchar(cls[[1L]])) cls[[1L]] else "decider"
+  }
+
+  name <- if (!is.null(chat) && !is.null(decider)) {
+    paste0(get_decider_label(decider), "+", chat$get_model())
+  } else if (!is.null(chat)) {
+    chat$get_model()
+  } else {
+    get_decider_label(decider)
+  }
 
   full_col_map <- c(
     is_medical_device       = "expected_is_medical_device",
@@ -106,9 +155,29 @@ evaluateDeviceClassifier <- function(chat,
   preds <- classifyMedicalDevices(
     chat = chat,
     data = dplyr::as_tibble(data),
+    decider = decider,
+    deciderThreshold = deciderThreshold,
     maxRetries = maxRetries,
     batchSize = batchSize
   )
+
+  # vitals requires an ellmer Chat object for replay/logging; build a local
+  # placeholder when running in decider-only mode
+  replay_chat <- if (!is.null(chat)) {
+    chat
+  } else {
+    prov <- ellmer::Provider(
+      name = "decisions",
+      base_url = "http://localhost",
+      model = name
+    )
+    ch <- ellmer::Chat$new(provider = prov, echo = "none")
+    if (is.null(tryCatch(ch$get_model(), error = function(e) NULL)) &&
+        is.function(ch$set_model)) {
+      ch$set_model(name)
+    }
+    ch
+  }
 
   exact_scorer <- function(samples) {
     match_vec <- !is.na(samples$result) &
@@ -186,7 +255,7 @@ evaluateDeviceClassifier <- function(chat,
     )
 
     tsk$eval(
-      solver_chat = chat,
+      solver_chat = replay_chat,
       dir = tempdir(),
       view = FALSE
     )

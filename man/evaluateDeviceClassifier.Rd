@@ -2,12 +2,22 @@
 % Please edit documentation in R/evaluateDeviceClassifier.R
 \name{evaluateDeviceClassifier}
 \alias{evaluateDeviceClassifier}
-\title{Evaluate an LLM on the medical device classification benchmark}
+\title{Evaluate a medical device classifier on a labelled benchmark}
 \usage{
-evaluateDeviceClassifier(chat, data, batchSize = 1L, maxRetries = 3L)
+evaluateDeviceClassifier(
+  chat = NULL,
+  data,
+  decider = NULL,
+  deciderThreshold = list(is_medical_device = 0.9, device_class = 0.9, attributes = 0.9,
+    taxonomies = 0.9),
+  batchSize = 1L,
+  maxRetries = 3L
+)
 }
 \arguments{
-\item{chat}{An \pkg{ellmer} \code{Chat} object to evaluate.}
+\item{chat}{Optional \pkg{ellmer} \code{Chat} object to evaluate. When \code{NULL}
+(default), \code{decider} must be supplied and only the decision model is
+evaluated.}
 
 \item{data}{A labelled benchmark \code{data.frame} or \code{tibble} containing
 \code{device_name} and one or more of: \code{expected_is_medical_device},
@@ -16,9 +26,17 @@ evaluateDeviceClassifier(chat, data, batchSize = 1L, maxRetries = 3L)
 \code{expected_emdn_category}, \code{expected_is_implantable},
 \code{expected_is_active}, \code{expected_is_software}.}
 
-\item{batchSize}{Integer passed to \code{\link[=classifyMedicalDevices]{classifyMedicalDevices()}}.}
+\item{decider}{Optional \pkg{decisions} decider object passed to
+\code{\link[=classifyMedicalDevices]{classifyMedicalDevices()}}.}
 
-\item{maxRetries}{Integer passed to \code{\link[=classifyMedicalDevices]{classifyMedicalDevices()}}.}
+\item{deciderThreshold}{Named list of confidence thresholds passed to
+\code{\link[=classifyMedicalDevices]{classifyMedicalDevices()}}. Ignored when \code{chat} is \code{NULL}.}
+
+\item{batchSize}{Integer passed to \code{\link[=classifyMedicalDevices]{classifyMedicalDevices()}}. Ignored when
+\code{chat} is \code{NULL}.}
+
+\item{maxRetries}{Integer passed to \code{\link[=classifyMedicalDevices]{classifyMedicalDevices()}}. Ignored when
+\code{chat} is \code{NULL}.}
 }
 \value{
 A list (invisibly) with three elements:
@@ -35,9 +53,9 @@ for that row did not match the expected value).
 }
 }
 \description{
-Uses the \pkg{vitals} package to evaluate an \pkg{ellmer} \code{Chat} model's
-accuracy with \code{\link[=classifyMedicalDevices]{classifyMedicalDevices()}} against a labelled benchmark
-dataset.
+Uses the \pkg{vitals} package to evaluate \code{\link[=classifyMedicalDevices]{classifyMedicalDevices()}} using an
+\pkg{ellmer} \code{Chat} model, a \pkg{decisions} decider object, or both in
+combination against a labelled benchmark dataset.
 
 Runs \code{\link[=classifyMedicalDevices]{classifyMedicalDevices()}} once and produces a separate \pkg{vitals}
 \code{Task} and accuracy score (\code{"C"} = Correct, \code{"I"} = Incorrect) for each
@@ -57,8 +75,17 @@ is present, or across all rows with non-\code{NA} expected values otherwise.
 library(ellmer)
 library(vitals)
 
+# LLM only
 chat <- chat_google_gemini(model = "gemini-2.5-flash")
 eval_res <- evaluateDeviceClassifier(chat, benchmark_data, batchSize = 20L)
+
+# Decision model only
+decider <- decisions::decider_typesafe()
+eval_decider <- evaluateDeviceClassifier(data = benchmark_data, decider = decider)
+
+# Hybrid (decider fronted, LLM fallback)
+eval_hybrid <- evaluateDeviceClassifier(chat, benchmark_data, decider = decider)
+
 eval_res$summary
 dplyr::filter(eval_res$results, any_incorrect)
 }

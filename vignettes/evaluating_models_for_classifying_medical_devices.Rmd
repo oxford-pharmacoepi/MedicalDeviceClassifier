@@ -11,7 +11,7 @@ vignette: >
 knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "#>",
-  fig.width = 6,
+  fig.width = 11,
   fig.height = 14
 )
 ```
@@ -25,6 +25,13 @@ We have assessed the performance of a range of LLM models against a bespoke test
 ```{r, warning=FALSE, message= FALSE, echo=FALSE, dpi = 150}
 library(dplyr)
 library(ggplot2)
+
+benchmark_deciders <- c(
+  "typesafe/jev-1.14",
+  "perplexity/pplx-decider-v1.2",
+  "google/gemini-decision-1"
+)
+
 benchmark_models <- c(
   "google/gemma-3-12b-it",
   "google/gemma-4-26b-a4b-it",
@@ -32,8 +39,8 @@ benchmark_models <- c(
   "meta-llama/llama-4-maverick",
   "z-ai/glm-5.3-flash",
   "openai/gpt-oss-120b",
-  "openai/gpt-6-luna",
   "deepseek/deepseek-v4.1-flash-1017",
+  "openai/gpt-6-luna",
   "google/gemini-3.5-flash-lite",
   "anthropic/claude-haiku-4.5",
   "google/gemini-3.8-flash",
@@ -43,40 +50,62 @@ benchmark_models <- c(
   "openai/gpt-5.5",
   "openai/gpt-6.2-sol"
 )
-benchmark_summary <- readr::read_csv(here::here("vignettes", "benchmark_summary.csv"))
 
-benchmark_summary |>
-  filter(model %in% benchmark_models) |>
-  mutate(model = factor(model,
-                        levels = benchmark_models)) |>
-  ggplot(aes(x = accuracy, y = column, colour = model)) +
-  geom_linerange(
-    aes(xmin = 0, xmax = accuracy),
-    linewidth = 0.8
-  ) +
-  geom_point(size = 3.5) +
-  geom_label(
-    aes(label = paste0(round(accuracy, 0), "%")),
-    hjust = 1.25,
-    fill = "white",
-    linewidth = 0.25,
-    label.padding = unit(0.15, "lines"),
-    size = 3,
-    show.legend = FALSE
-  ) +
-  facet_wrap(vars(model), ncol = 2) +
-  scale_x_continuous(limits = c(0, 100),
-                     expand = expansion(mult = c(0, 0.05))) +
-  labs(
-    x = "Accuracy (%)",
-    y = NULL,
-    colour = "Model"
-  ) +
-  theme_minimal() +
-  theme(
-    strip.text.y = element_text(angle = 0, hjust = 0),
-    legend.position = "none"
-  )
+plot_benchmark_grid <- function(df) {
+  decider_levels <- c("No decider", benchmark_deciders)
+  llm_levels <- c("No LLM", benchmark_models)
+
+  df |>
+    mutate(
+      decider_label = if_else(is.na(decider_model), "No decider", decider_model),
+      llm_label = if_else(is.na(model), "No LLM", model)
+    ) |>
+    filter(
+      decider_label %in% decider_levels,
+      llm_label %in% llm_levels
+    ) |>
+    mutate(
+      decider_label = factor(decider_label, levels = decider_levels),
+      llm_label = factor(llm_label, levels = llm_levels)
+    ) |>
+    ggplot(aes(x = accuracy, y = column, colour = decider_label)) +
+    geom_linerange(
+      aes(xmin = 0, xmax = accuracy),
+      linewidth = 0.8
+    ) +
+    geom_point(size = 3) +
+    geom_label(
+      aes(label = paste0(round(accuracy, 0), "%")),
+      hjust = 1.25,
+      fill = "white",
+      linewidth = 0.25,
+      label.padding = unit(0.12, "lines"),
+      size = 2.6,
+      show.legend = FALSE
+    ) +
+    facet_grid(
+      rows = vars(llm_label),
+      cols = vars(decider_label)
+    ) +
+    scale_x_continuous(
+      limits = c(0, 100),
+      expand = expansion(mult = c(0, 0.05))
+    ) +
+    labs(
+      x = "Accuracy (%)",
+      y = NULL,
+      colour = "Decision model"
+    ) +
+    theme_minimal() +
+    theme(
+      strip.text.y = element_text(angle = 0, hjust = 0),
+      legend.position = "none"
+    )
+}
+
+benchmark_summary <- readr::read_csv(here::here("vignettes", "benchmark_summary.csv"))
+plot_benchmark_grid(benchmark_summary)
+
 ```
 
 ## Benchmark results: AccessGUDID test set
@@ -85,39 +114,7 @@ We have also benchmarked performance against a set of 100 randomly chosen device
 
 ```{r, warning=FALSE, message= FALSE, echo=FALSE, dpi = 150}
 gudid_benchmark_summary <- readr::read_csv(here::here("vignettes", "gudid_benchmark_summary.csv"))
-
-gudid_benchmark_summary |>
-  filter(model %in% benchmark_models) |>
-  mutate(model = factor(model,
-                        levels = benchmark_models)) |>
-  ggplot(aes(x = accuracy, y = column, colour = model)) +
-  geom_linerange(
-    aes(xmin = 0, xmax = accuracy),
-    linewidth = 0.8
-  ) +
-  geom_point(size = 3.5) +
-  geom_label(
-    aes(label = paste0(round(accuracy, 0), "%")),
-    hjust = 1.25,
-    fill = "white",
-    linewidth = 0.25,
-    label.padding = unit(0.15, "lines"),
-    size = 3,
-    show.legend = FALSE
-  ) +
-  facet_wrap(vars(model), ncol = 2) +
-  scale_x_continuous(limits = c(0, 100),
-                     expand = expansion(mult = c(0, 0.05))) +
-  labs(
-    x = "Accuracy (%)",
-    y = NULL,
-    colour = "Model"
-  ) +
-  theme_minimal() +
-  theme(
-    strip.text.y = element_text(angle = 0, hjust = 0),
-    legend.position = "none"
-  )
+plot_benchmark_grid(gudid_benchmark_summary)
 ```
 
 ## Testing an LLM

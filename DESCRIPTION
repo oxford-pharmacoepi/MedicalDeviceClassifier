@@ -25,6 +25,7 @@ Imports:
     cli,
     dplyr,
     ellmer,
+    decisions,
     purrr,
     rlang,
     stringr,

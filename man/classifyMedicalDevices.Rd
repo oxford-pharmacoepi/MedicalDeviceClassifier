@@ -4,51 +4,56 @@
 \alias{classifyMedicalDevices}
 \title{Classify medical devices}
 \usage{
-classifyMedicalDevices(chat, data, maxRetries = 3L, batchSize = 15L)
+classifyMedicalDevices(
+  chat = NULL,
+  data,
+  decider = NULL,
+  deciderThreshold = list(is_medical_device = 0.9, device_class = 0.9, attributes = 0.9,
+    taxonomies = 0.9),
+  maxRetries = 3L,
+  batchSize = 15L
+)
 }
 \arguments{
-\item{chat}{An \pkg{ellmer} \code{Chat} object (such as from
+\item{chat}{Optional \pkg{ellmer} \code{Chat} object (such as from
 \code{ellmer::chat_openai(model = "gpt-4o-mini")} or
-\code{ellmer::chat_ollama(model = "qwen2.5:7b", api_args = list(temperature = 0))}).}
+\code{ellmer::chat_ollama(model = "qwen2.5:7b", api_args = list(temperature = 0))}).
+When \code{NULL} (default), \code{decider} must be supplied and classification is
+performed using the decision model only.}
 
 \item{data}{A \code{data.frame} or \code{tibble} containing a \code{device_name} column
 which will be used to classify devices.}
 
-\item{maxRetries}{Maximum number of attempts for any concept before returning
-\code{NA_character_}.}
+\item{decider}{Optional \pkg{decisions} decider object (e.g.,
+\code{decisions::decider_typesafe()} or \code{decisions::decider_systemone()}). When
+supplied alongside \code{chat}, \code{decider} runs first and only uncertain,
+errored, or logically inconsistent items are sent to \code{chat}. When \code{chat} is
+\code{NULL}, \code{decider} is used alone to classify all items. When \code{decider} is
+\code{NULL}, all items are classified directly with \code{chat}.}
 
-\item{batchSize}{Number of unique device names to classify
-per LLM request. Keep this low (e.g., \code{1L}-\code{5L}) for smaller local models
-to maintain structured-output reliability, and higher (e.g., \code{20L}-\code{50L})
-for larger frontier models to reduce request overhead and latency.}
+\item{deciderThreshold}{A named list of confidence thresholds (each a single
+numeric value between \code{0} and \code{1}) required for \code{decider} predictions to
+bypass \code{chat}. Must contain the exact four names:
+\code{is_medical_device} (eligibility gate), \code{device_class} (MDR/IVDR class),
+\code{attributes} (\code{is_implantable}, \code{is_active}, \code{is_software}), and
+\code{taxonomies} (\code{fda_medical_speciality}, \code{mhra_medical_speciality},
+\code{ema_medical_speciality}, \code{emdn_category}). Defaults to \code{0.9} for all
+groups. Ignored when \code{chat} is \code{NULL}.}
+
+\item{maxRetries}{Maximum number of attempts for any concept in the LLM step
+before returning \code{NA_character_}. Ignored when \code{chat} is \code{NULL}.}
+
+\item{batchSize}{Number of unique device names to classify per LLM request.
+Ignored when \code{chat} is \code{NULL}.}
 }
 \value{
-A \code{tibble} with the original rows and columns of \code{data}, plus:
-\itemize{
-\item \code{is_medical_device}: Character (\code{"yes"}, \code{"no"}, or \code{NA_character_}).
-\item \code{device_class}: Character (\code{"Class I"}, \code{"Class IIa"},
-\code{"Class IIb"}, \code{"Class III"}, \code{"IVD (Class A)"}, \code{"IVD (Class B)"},
-\code{"IVD (Class C)"}, \code{"IVD (Class D)"}, or \code{NA_character_} if not a device
-or failed).
-\item \code{fda_medical_speciality}: Character (one of the 19 FDA medical
-specialities, or \code{NA_character_} if not a device or failed).
-\item \code{mhra_medical_speciality}: Character (one of the 11 MHRA medical
-specialities, or \code{NA_character_} if not a device or failed).
-\item \code{ema_medical_speciality}: Character (one of the 13 EMA medical
-specialities, or \code{NA_character_} if not a device or failed).
-\item \code{emdn_category}: Character (one of the 23 EMDN top-level categories
-or \code{"Other"}, or \code{NA_character_} if not a device or failed).
-\item \code{is_implantable}: Character (\code{"yes"}, \code{"no"}, or \code{NA_character_}
-if not a device or failed).
-\item \code{is_active}: Character (\code{"yes"}, \code{"no"}, or \code{NA_character_} if not
-a device or failed).
-\item \code{is_software}: Character (\code{"yes"}, \code{"no"}, or \code{NA_character_} if
-not a device or failed).
-}
+A \code{tibble} with the original rows and columns of \code{data}, plus the 9
+classification columns.
 }
 \description{
 Uses an \pkg{ellmer} \code{Chat} object (e.g., \code{ellmer::chat_google_gemini()} or
-\code{ellmer::chat_ollama()}) to classify device data on the following:
+\code{ellmer::chat_ollama()}), a \pkg{decisions} decider object, or both in
+combination to classify device data on the following:
 \itemize{
 \item \strong{Is a device:} Flags whether each item is truly a medical device
 (\code{"yes"} or \code{"no"}), excluding non-device products such as creams,
@@ -71,37 +76,5 @@ or \code{"no"}).
 (\code{"yes"} or \code{"no"}).
 \item \strong{Software status:} Flags whether medical devices are standalone Software
 as a Medical Device / SaMD (\code{"yes"} or \code{"no"}).
-}
-}
-\examples{
-\dontrun{
-library(dplyr)
-library(ellmer)
-
-devices <- tibble(
-  device_id = 1:5,
-  device_name = c(
-    "Medtronic Micra AV",
-    "Stryker Triathlon CR Femoral Component",
-    "FreeStyle Optium blood glucose test strips",
-    "BD Alaris GP Volumetric Pump",
-    "Diprobase cream"
-  )
-)
-
-# Using a cloud model (e.g., Google Gemini or OpenAI)
-chat <- chat_google_gemini(model = "gemini-2.5-flash")
-res <- classifyMedicalDevices(chat, devices)
-
-# Or using a local model via Ollama
-local_chat <- chat_ollama(
-  model = "qwen2.5:7b",
-  api_args = list(temperature = 0)
-)
-res_local <- classifyMedicalDevices(
-  local_chat,
-  devices,
-  batchSize = 1L
-)
 }
 }
