@@ -10,7 +10,7 @@ use with
 ## Usage
 
 ``` r
-createGudidBenchmark(gudid, n = 50, seed = NULL)
+createGudidBenchmark(gudid, n = 50, seed = NULL, includeDescription = FALSE)
 ```
 
 ## Arguments
@@ -29,6 +29,10 @@ createGudidBenchmark(gudid, n = 50, seed = NULL)
 
   Optional single integer seed for reproducible sampling when `n` is
   specified.
+
+- includeDescription:
+
+  Whether to include device description
 
 ## Value
 
