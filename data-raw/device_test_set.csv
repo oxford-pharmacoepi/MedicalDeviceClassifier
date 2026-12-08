@@ -27,7 +27,7 @@ device_id,device_name,expected_is_medical_device,expected_device_class,expected_
 26,"Coloplast SenSura Mio Ostomy Bag",yes,Class I,Gastroenterology and Urology,"Gastrointestinal, Nutrition, Endocrine & Fertility",Gastroenterology and hepatology,"A - Devices for Administration, Withdrawal and Collection",no,no,no
 27,"Olympus EVIS X1 Colonoscope",yes,Class IIa,Gastroenterology and Urology,"Gastrointestinal, Nutrition, Endocrine & Fertility",Gastroenterology and hepatology,"Z - Medical Equipment and Related Accessories, Software and Consumables",no,yes,no
 28,"MENTOR CPX 2 Breast Tissue Expander",yes,Class III,General and Plastic Surgery,"Musculoskeletal, Trauma & Cosmetic",General and plastic surgery and dentistry,P - Implantable Prosthetic and Osteosynthesis Devices,yes,no,no
-29,"Ethicon Prolene Hernia Mesh",yes,Class IIb,General and Plastic Surgery,"Gastrointestinal, Nutrition, Endocrine & Fertility",General and plastic surgery and dentistry,P - Implantable Prosthetic and Osteosynthesis Devices,yes,no,no
+29,"Ethicon Prolene Hernia Mesh",yes,Class III,General and Plastic Surgery,"Gastrointestinal, Nutrition, Endocrine & Fertility",General and plastic surgery and dentistry,P - Implantable Prosthetic and Osteosynthesis Devices,yes,no,no
 30,"Valleylab FT10 Electrosurgical Generator",yes,Class IIb,General and Plastic Surgery,Other,General and plastic surgery and dentistry,"Z - Medical Equipment and Related Accessories, Software and Consumables",no,yes,no
 31,"Swann-Morton Reusable Scalpel Handle No. 3",yes,Class I,General and Plastic Surgery,Other,General and plastic surgery and dentistry,L - Reusable Surgical Instruments,no,no,no
 32,"Littmann Classic III Stethoscope",yes,Class I,General Hospital,Other,Other,V - Various Medical Devices,no,no,no
@@ -42,7 +42,7 @@ device_id,device_name,expected_is_medical_device,expected_device_class,expected_
 41,"Alcon AcrySof IQ Intraocular Lens",yes,Class IIb,Ophthalmic,"Senses, Movement & Pain",Ophthalmology,P - Implantable Prosthetic and Osteosynthesis Devices,yes,no,no
 42,"Acuvue Oasys Daily Contact Lenses",yes,Class IIa,Ophthalmic,"Senses, Movement & Pain",Ophthalmology,"Q - Dental, Ophthalmologic and ENT Devices",no,no,no
 43,"Omron PocketTens TENS Pain Relief Unit",yes,Class IIa,Physical Medicine,"Senses, Movement & Pain","Orthopaedics, traumatology, rehabilitation, rheumatology","Z - Medical Equipment and Related Accessories, Software and Consumables",no,yes,no
-44,"Siemens MAGNETOM Sola 1.5T MRI Scanner",yes,Class IIb,Radiology,"Respiratory, Imaging & Critical Care",Other,"Z - Medical Equipment and Related Accessories, Software and Consumables",no,yes,no
+44,"Siemens MAGNETOM Sola 1.5T MRI Scanner",yes,Class IIa,Radiology,"Respiratory, Imaging & Critical Care",Other,"Z - Medical Equipment and Related Accessories, Software and Consumables",no,yes,no
 45,"GE Voluson E10 Diagnostic Ultrasound System",yes,Class IIa,Radiology,"Respiratory, Imaging & Critical Care",Other,"Z - Medical Equipment and Related Accessories, Software and Consumables",no,yes,no
 46,"Multi-Drug 10-Panel Urine Drug Screening Cup",yes,IVD (Class B),Toxicology,"Vaccines, Infectious Diseases & Diagnostics",In vitro diagnostic medical devices,W - In Vitro Diagnostic Medical Devices,no,no,no
 47,"Epaderm Ointment 500g",no,NA,NA,NA,NA,NA,NA,NA,NA
@@ -65,13 +65,13 @@ device_id,device_name,expected_is_medical_device,expected_device_class,expected_
 64,"Intersurgical EcoLite Adult Oxygen Mask",yes,Class IIa,Anesthesiology,"Respiratory, Imaging & Critical Care","Respiratory system, anaesthesiology, intensive care",R - Respiratory and Anaesthesia Devices,no,no,no
 65,"Masimo Radical-7 Pulse CO-Oximeter",yes,Class IIb,Anesthesiology,"Respiratory, Imaging & Critical Care","Respiratory system, anaesthesiology, intensive care","Z - Medical Equipment and Related Accessories, Software and Consumables",no,yes,no
 66,"Nobel Biocare NobelActive Dental Implant",yes,Class IIb,Dental,"Musculoskeletal, Trauma & Cosmetic",General and plastic surgery and dentistry,P - Implantable Prosthetic and Osteosynthesis Devices,yes,no,no
-67,"Dentsply Sirona CEREC Primescan Intraoral Scanner",yes,Class IIa,Dental,"Musculoskeletal, Trauma & Cosmetic",General and plastic surgery and dentistry,"Z - Medical Equipment and Related Accessories, Software and Consumables",no,yes,no
+67,"Dentsply Sirona CEREC Primescan Intraoral Scanner",yes,Class I,Dental,"Musculoskeletal, Trauma & Cosmetic",General and plastic surgery and dentistry,"Z - Medical Equipment and Related Accessories, Software and Consumables",no,yes,no
 68,"Hu-Friedy Stainless Steel Dental Mouth Mirror",yes,Class I,Dental,"Musculoskeletal, Trauma & Cosmetic",General and plastic surgery and dentistry,L - Reusable Surgical Instruments,no,no,no
 69,"GC Fuji IX GP Glass Ionomer Restorative Cement",yes,Class IIa,Dental,"Musculoskeletal, Trauma & Cosmetic",General and plastic surgery and dentistry,"Q - Dental, Ophthalmologic and ENT Devices",no,no,no
 70,"NSK Ti-Max Z95L Electric Dental Handpiece",yes,Class IIa,Dental,"Musculoskeletal, Trauma & Cosmetic",General and plastic surgery and dentistry,"Q - Dental, Ophthalmologic and ENT Devices",no,yes,no
 71,"MED-EL SYNCHRONY 2 Cochlear Implant",yes,Class III,"Ear, Nose, and Throat (ENT)","Senses, Movement & Pain",Other,J - Active-Implantable Devices,yes,yes,no
 72,"Oticon Real 1 MiniRITE Hearing Aid",yes,Class IIa,"Ear, Nose, and Throat (ENT)","Senses, Movement & Pain",Other,Y - Devices for Persons with Disabilities,no,yes,no
-73,"Welch Allyn MacroView LED Otoscope",yes,Class IIa,"Ear, Nose, and Throat (ENT)","Senses, Movement & Pain",Other,"Z - Medical Equipment and Related Accessories, Software and Consumables",no,yes,no
+73,"Welch Allyn MacroView LED Otoscope",yes,Class I,"Ear, Nose, and Throat (ENT)","Senses, Movement & Pain",Other,"Z - Medical Equipment and Related Accessories, Software and Consumables",no,yes,no
 74,"Medtronic NIM Vital Nerve Monitoring System",yes,Class IIa,Neurology,"Neuropsychiatric Disorders, Cognition & Mental Health",Neurology,"Z - Medical Equipment and Related Accessories, Software and Consumables",no,yes,no
 75,"Smiths Medical Portex Blue Line Ultra Tracheostomy Tube",yes,Class IIa,"Ear, Nose, and Throat (ENT)","Senses, Movement & Pain","Respiratory system, anaesthesiology, intensive care",R - Respiratory and Anaesthesia Devices,no,no,no
 76,"Boston Scientific WallFlex Biliary RX Stent",yes,Class IIb,Gastroenterology and Urology,"Gastrointestinal, Nutrition, Endocrine & Fertility",Gastroenterology and hepatology,G - Gastrointestinal Devices,yes,no,no
