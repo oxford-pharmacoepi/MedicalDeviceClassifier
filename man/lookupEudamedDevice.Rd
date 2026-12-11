@@ -22,10 +22,30 @@ preserving input order and duplicates, containing: \code{ids}, \code{basic_udi},
 }
 \description{
 Queries a local EUDAMED DuckDB database offline for one or more UDI, Device
-Identifier (\code{primary_di}), or Basic UDI-DI (\code{basic_udi}) strings. When an
-identifier matches multiple EUDAMED records (for example, both a legacy MDD
-entry and a current EU MDR entry), current MDR/IVDR registrations are
-preferred over legacy directives.
+Identifier (\code{primary_di}), or Basic UDI-DI (\code{basic_udi}) strings.
+}
+\details{
+Identifiers are matched in three stages:
+\enumerate{
+\item Exact literal match of the trimmed input against \code{identifiers$primary_di}
+(covering bare GTINs as well as short or hyphenated DIs).
+\item Parsed DI extracted from full UDI barcode strings (GS1, HIBCC, ICCBBA)
+matched against \code{identifiers$primary_di}.
+\item Fallback exact match of the trimmed input against \code{identifiers$basic_udi}.
+}
+
+For literal and parsed-DI matches (stages 1 and 2), SKU-level flags
+(\code{sterile}, \code{reusable}, \code{medicinal}) are returned directly from the matched
+DI's own source record in \code{identifiers}. When the caller supplies only a
+Basic UDI-DI (stage 3), those flags come from the matched \code{device_families}
+row, where they are aggregated across all SKUs in the family using logical
+OR (\code{TRUE} if any SKU in the family is \code{TRUE}, \code{FALSE} if all non-missing
+SKUs are \code{FALSE}, \code{NA} if missing across all SKUs).
+
+When an identifier matches multiple EUDAMED records (for example, both a
+legacy MDD entry and a current EU MDR entry), matches are ranked by match
+stage (literal DI > parsed UDI > Basic UDI-DI), current EU MDR/IVDR over
+legacy directives (MDD/IVDD/AIMDD), larger \code{sku_count}, and \code{family_id}.
 }
 \examples{
 \dontrun{

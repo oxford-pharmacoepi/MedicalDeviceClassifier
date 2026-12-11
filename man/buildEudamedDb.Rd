@@ -31,6 +31,17 @@ uncompressed \code{.json}/\code{.jsonl} file) and reference lookup table
 database with four tables: \code{device_families}, \code{identifiers}, \code{reference},
 and \code{eudamed_metadata}.
 }
+\details{
+On-disk builds are staged in a temporary database in the target directory
+and published only after the build completes, leaving any pre-existing
+database intact if parsing or validation fails.
+
+Input JSONL is parsed strictly (\code{ignore_errors = false}) so malformed lines
+fail the build with an error rather than producing blank device rows. In the
+resulting schema, \code{identifiers} preserves each DI's own \code{sterile},
+\code{reusable}, and \code{medicinal} flags, while \code{device_families} aggregates
+SKU-level boolean flags across each family using logical OR (\code{bool_or()}).
+}
 \examples{
 \dontrun{
 # In-memory database (default)

@@ -65,26 +65,39 @@ downloadEudamed <- function(destDir,
     refUrl <- "https://api.datalake.sante.service.ec.europa.eu/eudamed/reference?LANGUAGE=en&format=json&api-version=v1.0"
   }
 
-  if (!dir.exists(destDir)) {
+  dirCreated <- !dir.exists(destDir)
+  if (dirCreated) {
     dir.create(destDir, recursive = TRUE)
   }
 
-  dataPath <- file.path(destDir, "eudamed-udi-full.json.gz")
-  metaPath <- file.path(destDir, "eudamed-udi-full.meta.json")
-  refPath <- file.path(destDir, "reference_en.json")
+  dataFile <- "eudamed-udi-full.json.gz"
+  metaFile <- "eudamed-udi-full.meta.json"
+  refFile <- "reference_en.json"
+
+  dataPath <- file.path(destDir, dataFile)
+  refPath <- file.path(destDir, refFile)
 
   for (target in c(dataPath, refPath)) {
-    if (file.exists(target)) {
-      if (!overwrite) {
-        cli::cli_abort(c(
-          "Target file already exists at {.path {target}}.",
-          "i" = "Set {.code overwrite = TRUE} to replace it."
-        ))
-      }
-      cli::cli_inform("Removing existing file at {.path {target}}")
-      file.remove(target)
+    if (file.exists(target) && !overwrite) {
+      cli::cli_abort(c(
+        "Target file already exists at {.path {target}}.",
+        "i" = "Set {.code overwrite = TRUE} to replace it."
+      ))
     }
   }
+
+  stageDir <- tempfile(pattern = ".eudamed-download-", tmpdir = destDir)
+  dir.create(stageDir, recursive = TRUE)
+  on.exit({
+    unlink(stageDir, recursive = TRUE, force = TRUE)
+    if (dirCreated && dir.exists(destDir) &&
+        length(list.files(destDir, all.files = TRUE, no.. = TRUE)) == 0L) {
+      unlink(destDir, recursive = TRUE, force = TRUE)
+    }
+  }, add = TRUE)
+
+  stageDataPath <- file.path(stageDir, dataFile)
+  stageMetaPath <- file.path(stageDir, metaFile)
 
   ua <- "MedicalDeviceClassifier (R package)"
 
@@ -109,17 +122,11 @@ downloadEudamed <- function(destDir,
     }
   }
 
-  cli::cli_inform("Downloading EUDAMED bulk UDI extract ({.file eudamed-udi-full.json.gz})...")
-  downloadOk <- FALSE
-  on.exit(
-    if (!downloadOk && file.exists(dataPath)) file.remove(dataPath),
-    add = TRUE
-  )
-
+  cli::cli_inform("Downloading EUDAMED bulk UDI extract ({.file {dataFile}})...")
   dlHandle <- curl::new_handle()
   curl::handle_setheaders(dlHandle, "User-Agent" = ua)
   tryCatch(
-    curl::curl_download(url = url, destfile = dataPath, quiet = FALSE, handle = dlHandle),
+    curl::curl_download(url = url, destfile = stageDataPath, quiet = FALSE, handle = dlHandle),
     error = function(e) {
       cli::cli_abort(
         c(
@@ -130,17 +137,84 @@ downloadEudamed <- function(destDir,
       )
     }
   )
-  downloadOk <- TRUE
 
-  jsonlite::write_json(metaInfo, path = metaPath, auto_unbox = TRUE, pretty = TRUE)
+  if (!file.exists(stageDataPath) || isTRUE(file.info(stageDataPath)$size <= 0)) {
+    cli::cli_abort(
+      "Downloaded EUDAMED bulk UDI file from {.url {url}} is empty."
+    )
+  }
+
+  jsonlite::write_json(metaInfo, path = stageMetaPath, auto_unbox = TRUE, pretty = TRUE)
 
   cli::cli_inform("Downloading EUDAMED reference lookup tables...")
-  downloadEudamedReference(outDir = destDir, refUrl = refUrl, userAgent = ua)
+  downloadEudamedReference(outDir = stageDir, refUrl = refUrl, userAgent = ua)
+
+  publishStagedFiles(
+    stageDir = stageDir,
+    destDir = destDir,
+    files = c(dataFile, metaFile, refFile)
+  )
 
   cli::cli_alert_success(
     "Downloaded EUDAMED bulk UDI extract and reference tables to {.path {destDir}}"
   )
   invisible(destDir)
+}
+
+#' Atomically swap staged files into a target directory with rollback on error
+#' @noRd
+publishStagedFiles <- function(stageDir,
+                               destDir,
+                               files,
+                               extraBackupFiles = character(0L)) {
+  backupDir <- tempfile(pattern = ".eudamed-backup-", tmpdir = destDir)
+  dir.create(backupDir, recursive = TRUE)
+  on.exit(unlink(backupDir, recursive = TRUE, force = TRUE), add = TRUE)
+
+  backedUp <- character(0L)
+  published <- character(0L)
+
+  rollback <- function() {
+    for (f in rev(published)) {
+      dst <- file.path(destDir, f)
+      if (file.exists(dst)) unlink(dst, force = TRUE)
+    }
+    for (f in rev(backedUp)) {
+      src <- file.path(backupDir, f)
+      dst <- file.path(destDir, f)
+      if (file.exists(src)) suppressWarnings(file.rename(src, dst))
+    }
+  }
+
+  backupTargets <- unique(c(files, extraBackupFiles))
+  for (f in backupTargets) {
+    livePath <- file.path(destDir, f)
+    if (file.exists(livePath)) {
+      ok <- suppressWarnings(file.rename(livePath, file.path(backupDir, f)))
+      if (!isTRUE(ok)) {
+        rollback()
+        cli::cli_abort(
+          "Failed to replace existing file at {.path {livePath}}. Previous files were left intact."
+        )
+      }
+      backedUp <- c(backedUp, f)
+    }
+  }
+
+  for (f in files) {
+    stagedPath <- file.path(stageDir, f)
+    livePath <- file.path(destDir, f)
+    ok <- suppressWarnings(file.rename(stagedPath, livePath))
+    if (!isTRUE(ok)) {
+      rollback()
+      cli::cli_abort(
+        "Failed to publish staged file to {.path {livePath}}. Previous files were restored."
+      )
+    }
+    published <- c(published, f)
+  }
+
+  invisible(TRUE)
 }
 
 #' Download paginated EUDAMED English reference tables and write reference_en.json
@@ -169,7 +243,8 @@ downloadEudamedReference <- function(outDir,
       }
     )
 
-    if (res$status_code != 200L) {
+    isFileUrl <- grepl("^file://", nextUrl, ignore.case = TRUE)
+    if ((!isFileUrl && res$status_code != 200L) || (isFileUrl && res$status_code != 0L)) {
       cli::cli_abort(
         "EUDAMED reference API returned HTTP status {.val {res$status_code}} on page {.val {page}}."
       )
@@ -195,6 +270,10 @@ downloadEudamedReference <- function(outDir,
     nextUrl <- payload$nextLink
   }
 
+  if (totalRows == 0L) {
+    cli::cli_abort("EUDAMED reference API returned no reference records.")
+  }
+
   outPayload <- list(
     fetched_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
     total_rows = totalRows,
@@ -203,7 +282,7 @@ downloadEudamedReference <- function(outDir,
   refPath <- file.path(outDir, "reference_en.json")
   jsonlite::write_json(outPayload, path = refPath, auto_unbox = TRUE, pretty = TRUE)
 
-  cli::cli_alert_success("Saved {totalRows} EUDAMED reference records to {.path {refPath}}")
+  cli::cli_inform("Fetched {totalRows} EUDAMED reference records.")
   invisible(refPath)
 }
 
@@ -281,6 +360,17 @@ readEudamedReference <- function(refPath) {
 #' database with four tables: `device_families`, `identifiers`, `reference`,
 #' and `eudamed_metadata`.
 #'
+#' @details
+#' On-disk builds are staged in a temporary database in the target directory
+#' and published only after the build completes, leaving any pre-existing
+#' database intact if parsing or validation fails.
+#'
+#' Input JSONL is parsed strictly (`ignore_errors = false`) so malformed lines
+#' fail the build with an error rather than producing blank device rows. In the
+#' resulting schema, `identifiers` preserves each DI's own `sterile`,
+#' `reusable`, and `medicinal` flags, while `device_families` aggregates
+#' SKU-level boolean flags across each family using logical OR (`bool_or()`).
+#'
 #' @param path A single string specifying the path to the folder containing
 #'   the EUDAMED files downloaded by [downloadEudamed()].
 #' @param dbPath A single string specifying the output DuckDB file path
@@ -349,37 +439,53 @@ buildEudamedDb <- function(path,
   udiPath <- udiFiles[[1L]]
 
   isMemory <- is.null(dbPath)
+  stageDir <- NULL
+  outDir <- NULL
+  dbFile <- NULL
+  targetDb <- ":memory:"
 
   if (!isMemory) {
     outDir <- dirname(dbPath)
+    dbFile <- basename(dbPath)
+
+    if (file.exists(dbPath) && !overwrite) {
+      cli::cli_abort(c(
+        "Database file already exists at {.path {dbPath}}.",
+        "i" = "Set {.code overwrite = TRUE} to replace it."
+      ))
+    }
+
     if (!dir.exists(outDir)) {
       dir.create(outDir, recursive = TRUE)
     }
 
-    if (file.exists(dbPath)) {
-      if (!overwrite) {
-        cli::cli_abort(c(
-          "Database file already exists at {.path {dbPath}}.",
-          "i" = "Set {.code overwrite = TRUE} to replace it."
-        ))
-      }
-      cli::cli_inform("Removing existing database at {.path {dbPath}}")
-      file.remove(dbPath)
-
-      walPath <- paste0(dbPath, ".wal")
-      if (file.exists(walPath)) {
-        file.remove(walPath)
-      }
-    }
+    stageDir <- tempfile(pattern = ".eudamed-build-", tmpdir = outDir)
+    dir.create(stageDir, recursive = TRUE)
+    targetDb <- file.path(stageDir, dbFile)
   }
 
-  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = if (isMemory) ":memory:" else dbPath)
+  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = targetDb)
+  conClosed <- FALSE
+
+  # Avoid DuckDB 2.0.x Roaring compression corruption on large boolean columns
+  if (!isMemory) {
+    tryCatch(
+      DBI::dbExecute(con, "SET disabled_compression_methods = 'roaring';"),
+      error = function(e) NULL
+    )
+  }
 
   if (isMemory) {
     cleanup <- TRUE
-    on.exit(if (cleanup) DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+    on.exit(
+      if (cleanup && !conClosed) DBI::dbDisconnect(con, shutdown = TRUE),
+      add = TRUE
+    )
   } else {
-    on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+    on.exit({
+      if (!conClosed) DBI::dbDisconnect(con, shutdown = TRUE)
+      unlink(stageDir, recursive = TRUE, force = TRUE)
+    }, add = TRUE)
   }
 
   # 1. Load reference table
@@ -419,129 +525,144 @@ buildEudamedDb <- function(path,
     )
   }
 
-  DBI::dbExecute(con, sprintf(
-    "CREATE TEMP TABLE decoded_eudamed AS
-     WITH raw_eudamed AS (
-       SELECT * FROM read_json(
-         %s,
-         format = 'newline_delimited',
-         ignore_errors = true,
-         columns = {
-           'BASIC_UDI': 'VARCHAR',
-           'PRIMARY_DI': 'VARCHAR',
-           'MF_SRN': 'VARCHAR',
-           'MF_NAME': 'VARCHAR',
-           'TRADE_NAME': 'VARCHAR',
-           'DEVICE_NAME': 'VARCHAR',
-           'DEVICE_MODEL': 'VARCHAR',
-           'REFERENCE': 'VARCHAR',
-           'NOMENCLATURE_CODE': 'VARCHAR',
-           'RISK_CLASS_ID': 'VARCHAR',
-           'APPLICABLE_LEGISLATION_ID': 'VARCHAR',
-           'SPECIAL_DEVICE_TYPE_ID': 'VARCHAR',
-           'STATUS_ID': 'VARCHAR',
-           'LATEST_VERSION': 'VARCHAR',
-           'ACTIVE': 'VARCHAR',
-           'IMPLANTABLE': 'VARCHAR',
-           'STERILE': 'VARCHAR',
-           'REUSABLE': 'VARCHAR',
-           'MEASURING_FUNCTION': 'VARCHAR',
-           'MEDICINAL_PRODUCT': 'VARCHAR',
-           'ANIMAL_TISSUES': 'VARCHAR',
-           'HUMAN_TISSUES': 'VARCHAR',
-           'SELF_TESTING': 'VARCHAR',
-           'NEAR_PATIENT_TESTING': 'VARCHAR',
-           'COMPANION_DIAGNOSTICS': 'VARCHAR',
-           'REAGENT': 'VARCHAR',
-           'INSTRUMENT': 'VARCHAR',
-           'KIT': 'VARCHAR',
-           'MEDICAL_PURPOSE': 'VARCHAR'
-         }
+  tryCatch(
+    DBI::dbExecute(con, sprintf(
+      "CREATE TEMP TABLE decoded_eudamed AS
+       WITH raw_eudamed AS (
+         SELECT * FROM read_json(
+           %s,
+           format = 'newline_delimited',
+           ignore_errors = false,
+           columns = {
+             'BASIC_UDI': 'VARCHAR',
+             'PRIMARY_DI': 'VARCHAR',
+             'MF_SRN': 'VARCHAR',
+             'MF_NAME': 'VARCHAR',
+             'TRADE_NAME': 'VARCHAR',
+             'DEVICE_NAME': 'VARCHAR',
+             'DEVICE_MODEL': 'VARCHAR',
+             'REFERENCE': 'VARCHAR',
+             'NOMENCLATURE_CODE': 'VARCHAR',
+             'RISK_CLASS_ID': 'VARCHAR',
+             'APPLICABLE_LEGISLATION_ID': 'VARCHAR',
+             'SPECIAL_DEVICE_TYPE_ID': 'VARCHAR',
+             'STATUS_ID': 'VARCHAR',
+             'LATEST_VERSION': 'VARCHAR',
+             'ACTIVE': 'VARCHAR',
+             'IMPLANTABLE': 'VARCHAR',
+             'STERILE': 'VARCHAR',
+             'REUSABLE': 'VARCHAR',
+             'MEASURING_FUNCTION': 'VARCHAR',
+             'MEDICINAL_PRODUCT': 'VARCHAR',
+             'ANIMAL_TISSUES': 'VARCHAR',
+             'HUMAN_TISSUES': 'VARCHAR',
+             'SELF_TESTING': 'VARCHAR',
+             'NEAR_PATIENT_TESTING': 'VARCHAR',
+             'COMPANION_DIAGNOSTICS': 'VARCHAR',
+             'REAGENT': 'VARCHAR',
+             'INSTRUMENT': 'VARCHAR',
+             'KIT': 'VARCHAR',
+             'MEDICAL_PURPOSE': 'VARCHAR'
+           }
+         )
+       ),
+       base AS (
+         SELECT
+           %s AS basic_udi,
+           %s AS primary_di,
+           %s AS manufacturer_srn,
+           %s AS manufacturer_name,
+           %s AS trade_name,
+           %s AS device_name,
+           %s AS device_model,
+           %s AS reference,
+           upper(%s) AS emdn_code,
+           COALESCE(r_rc.value, %s) AS risk_class,
+           COALESCE(r_leg.value, %s) AS legislation,
+           COALESCE(r_sp.value, %s) AS special_device_type,
+           COALESCE(r_st.value, %s) AS status,
+           %s AS is_active,
+           %s AS is_implantable,
+           %s AS sterile,
+           %s AS reusable,
+           %s AS measuring,
+           %s AS medicinal,
+           %s AS animal_tissues,
+           %s AS human_tissues,
+           %s AS self_testing,
+           %s AS near_patient,
+           %s AS companion_dx,
+           %s AS reagent,
+           %s AS instrument,
+           %s AS kit,
+           substr(%s, 1, 300) AS medical_purpose
+         FROM raw_eudamed u
+         LEFT JOIN reference r_rc
+           ON r_rc.code = 'RISK_CLASS_ID' AND r_rc.id = %s
+         LEFT JOIN reference r_leg
+           ON r_leg.code = 'APPLICABLE_LEGISLATION_ID' AND r_leg.id = %s
+         LEFT JOIN reference r_sp
+           ON r_sp.code = 'SPECIAL_DEVICE_TYPE_ID' AND r_sp.id = %s
+         LEFT JOIN reference r_st
+           ON r_st.code = 'STATUS_ID' AND r_st.id = %s
+         WHERE lower(trim(COALESCE(u.LATEST_VERSION, '1'))) NOT IN ('0', 'false')
        )
-     ),
-     base AS (
        SELECT
-         %s AS basic_udi,
-         %s AS primary_di,
-         %s AS manufacturer_srn,
-         %s AS manufacturer_name,
-         %s AS trade_name,
-         %s AS device_name,
-         %s AS device_model,
-         %s AS reference,
-         upper(%s) AS emdn_code,
-         COALESCE(r_rc.value, %s) AS risk_class,
-         COALESCE(r_leg.value, %s) AS legislation,
-         COALESCE(r_sp.value, %s) AS special_device_type,
-         COALESCE(r_st.value, %s) AS status,
-         %s AS is_active,
-         %s AS is_implantable,
-         %s AS sterile,
-         %s AS reusable,
-         %s AS measuring,
-         %s AS medicinal,
-         %s AS animal_tissues,
-         %s AS human_tissues,
-         %s AS self_testing,
-         %s AS near_patient,
-         %s AS companion_dx,
-         %s AS reagent,
-         %s AS instrument,
-         %s AS kit,
-         substr(%s, 1, 300) AS medical_purpose
-       FROM raw_eudamed u
-       LEFT JOIN reference r_rc
-         ON r_rc.code = 'RISK_CLASS_ID' AND r_rc.id = %s
-       LEFT JOIN reference r_leg
-         ON r_leg.code = 'APPLICABLE_LEGISLATION_ID' AND r_leg.id = %s
-       LEFT JOIN reference r_sp
-         ON r_sp.code = 'SPECIAL_DEVICE_TYPE_ID' AND r_sp.id = %s
-       LEFT JOIN reference r_st
-         ON r_st.code = 'STATUS_ID' AND r_st.id = %s
-       WHERE lower(trim(COALESCE(u.LATEST_VERSION, '1'))) NOT IN ('0', 'false')
-     )
-     SELECT
-       base.*,
-       %s AS device_class,
-       %s AS emdn_category,
-       COALESCE(lower(base.special_device_type) = 'software', FALSE) AS is_software
-     FROM base;",
-    DBI::dbQuoteString(con, cleanUdiPath),
-    sqlSquish("u.BASIC_UDI"),
-    sqlSquish("u.PRIMARY_DI"),
-    sqlSquish("u.MF_SRN"),
-    sqlSquish("u.MF_NAME"),
-    sqlSquish("u.TRADE_NAME"),
-    sqlSquish("u.DEVICE_NAME"),
-    sqlSquish("u.DEVICE_MODEL"),
-    sqlSquish('u."REFERENCE"'),
-    sqlSquish("u.NOMENCLATURE_CODE"),
-    sqlRefKey("u.RISK_CLASS_ID"),
-    sqlRefKey("u.APPLICABLE_LEGISLATION_ID"),
-    sqlRefKey("u.SPECIAL_DEVICE_TYPE_ID"),
-    sqlRefKey("u.STATUS_ID"),
-    sqlBool("u.ACTIVE"),
-    sqlBool("u.IMPLANTABLE"),
-    sqlBool("u.STERILE"),
-    sqlBool("u.REUSABLE"),
-    sqlBool("u.MEASURING_FUNCTION"),
-    sqlBool("u.MEDICINAL_PRODUCT"),
-    sqlBool("u.ANIMAL_TISSUES"),
-    sqlBool("u.HUMAN_TISSUES"),
-    sqlBool("u.SELF_TESTING"),
-    sqlBool("u.NEAR_PATIENT_TESTING"),
-    sqlBool("u.COMPANION_DIAGNOSTICS"),
-    sqlBool("u.REAGENT"),
-    sqlBool("u.INSTRUMENT"),
-    sqlBool("u.KIT"),
-    sqlSquish("u.MEDICAL_PURPOSE"),
-    sqlRefKey("u.RISK_CLASS_ID"),
-    sqlRefKey("u.APPLICABLE_LEGISLATION_ID"),
-    sqlRefKey("u.SPECIAL_DEVICE_TYPE_ID"),
-    sqlRefKey("u.STATUS_ID"),
-    eudamedDeviceClassSql("base.risk_class", "base.legislation"),
-    eudamedEmdnCategorySql("base.emdn_code")
-  ))
+         base.*,
+         %s AS device_class,
+         %s AS emdn_category,
+         COALESCE(lower(base.special_device_type) = 'software', FALSE) AS is_software
+       FROM base
+       WHERE base.primary_di IS NOT NULL
+          OR base.basic_udi IS NOT NULL
+          OR base.trade_name IS NOT NULL
+          OR base.device_name IS NOT NULL;",
+      DBI::dbQuoteString(con, cleanUdiPath),
+      sqlSquish("u.BASIC_UDI"),
+      sqlSquish("u.PRIMARY_DI"),
+      sqlSquish("u.MF_SRN"),
+      sqlSquish("u.MF_NAME"),
+      sqlSquish("u.TRADE_NAME"),
+      sqlSquish("u.DEVICE_NAME"),
+      sqlSquish("u.DEVICE_MODEL"),
+      sqlSquish('u."REFERENCE"'),
+      sqlSquish("u.NOMENCLATURE_CODE"),
+      sqlRefKey("u.RISK_CLASS_ID"),
+      sqlRefKey("u.APPLICABLE_LEGISLATION_ID"),
+      sqlRefKey("u.SPECIAL_DEVICE_TYPE_ID"),
+      sqlRefKey("u.STATUS_ID"),
+      sqlBool("u.ACTIVE"),
+      sqlBool("u.IMPLANTABLE"),
+      sqlBool("u.STERILE"),
+      sqlBool("u.REUSABLE"),
+      sqlBool("u.MEASURING_FUNCTION"),
+      sqlBool("u.MEDICINAL_PRODUCT"),
+      sqlBool("u.ANIMAL_TISSUES"),
+      sqlBool("u.HUMAN_TISSUES"),
+      sqlBool("u.SELF_TESTING"),
+      sqlBool("u.NEAR_PATIENT_TESTING"),
+      sqlBool("u.COMPANION_DIAGNOSTICS"),
+      sqlBool("u.REAGENT"),
+      sqlBool("u.INSTRUMENT"),
+      sqlBool("u.KIT"),
+      sqlSquish("u.MEDICAL_PURPOSE"),
+      sqlRefKey("u.RISK_CLASS_ID"),
+      sqlRefKey("u.APPLICABLE_LEGISLATION_ID"),
+      sqlRefKey("u.SPECIAL_DEVICE_TYPE_ID"),
+      sqlRefKey("u.STATUS_ID"),
+      eudamedDeviceClassSql("base.risk_class", "base.legislation"),
+      eudamedEmdnCategorySql("base.emdn_code")
+    )),
+    error = function(e) {
+      cli::cli_abort(
+        c(
+          "Failed to parse EUDAMED bulk UDI file {.file {basename(udiPath)}}.",
+          "i" = "Ensure the file contains valid newline-delimited JSON records."
+        ),
+        parent = e
+      )
+    }
+  )
 
   # 3. Build deduplicated device_families table
   cli::cli_inform("Building table: {.field device_families}")
@@ -583,6 +704,7 @@ buildEudamedDb <- function(path,
        GROUP BY
          basic_udi,
          manufacturer_srn,
+         lower(manufacturer_name),
          lower(trade_name),
          lower(device_name),
          risk_class,
@@ -608,11 +730,15 @@ buildEudamedDb <- function(path,
        d.primary_di,
        d.basic_udi,
        d.reference,
-       d.device_model
+       d.device_model,
+       d.sterile,
+       d.reusable,
+       d.medicinal
      FROM decoded_eudamed d
      INNER JOIN device_families f
        ON d.basic_udi IS NOT DISTINCT FROM f.basic_udi
       AND d.manufacturer_srn IS NOT DISTINCT FROM f.manufacturer_srn
+      AND lower(d.manufacturer_name) IS NOT DISTINCT FROM lower(f.manufacturer_name)
       AND lower(d.trade_name) IS NOT DISTINCT FROM lower(f.trade_name)
       AND lower(d.device_name) IS NOT DISTINCT FROM lower(f.device_name)
       AND d.risk_class IS NOT DISTINCT FROM f.risk_class
@@ -670,6 +796,17 @@ buildEudamedDb <- function(path,
     )
     return(con)
   }
+
+  DBI::dbExecute(con, "CHECKPOINT;")
+  DBI::dbDisconnect(con, shutdown = TRUE)
+  conClosed <- TRUE
+
+  publishStagedFiles(
+    stageDir = stageDir,
+    destDir = outDir,
+    files = dbFile,
+    extraBackupFiles = paste0(dbFile, ".wal")
+  )
 
   cli::cli_alert_success(
     "Created EUDAMED DuckDB database ({nFamilies} device famil{?y/ies} from {nRecords} record{?s}) at {.path {dbPath}}"
