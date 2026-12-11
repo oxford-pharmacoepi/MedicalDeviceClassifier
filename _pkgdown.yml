@@ -19,6 +19,9 @@ reference:
 - subtitle: DM+D
 - contents:
   - matches("downloadDmd|buildDmdDb|dmdFromCon|lookupDmdDevice")
+- subtitle: EUDAMED
+- contents:
+  - matches("downloadEudamed|buildEudamedDb|eudamedFromCon|lookupEudamedDevice")
 - subtitle: Classifying mecidal devices
 - contents:
   - matches("classifyMedicalDevices|^DeviceClassifier|evaluateDeviceClassifier|device_test_set")
